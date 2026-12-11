@@ -17,6 +17,7 @@ import {
   PanelLeftOpen,
   QrCode,
   ShieldCheck,
+  User,
   Users,
   Wrench,
   X,
@@ -36,6 +37,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import {
+  NotificationBell,
+  type NotificationItem,
+} from "@/features/notifications/components/notification-bell";
 import { cn, getInitials } from "@/lib/utils";
 import { ROLE_LABELS, type Profile, type UserRole } from "@/types/domain";
 
@@ -49,32 +54,36 @@ export interface NavItem {
 const ROLE_NAV_ITEMS: Record<UserRole, NavItem[]> = {
   student: [
     { label: "Dashboard", href: "/student", icon: LayoutDashboard },
-    { label: "Report Issue", href: "/student#report", icon: FilePlus2, comingSoon: true },
-    { label: "My Complaints", href: "/student#complaints", icon: ClipboardList, comingSoon: true },
-    { label: "Scan Location QR", href: "/student#qr", icon: QrCode, comingSoon: true },
-    { label: "Notifications", href: "/student#notifications", icon: Bell, comingSoon: true },
+    { label: "Report Issue", href: "/student/report", icon: FilePlus2 },
+    { label: "My Complaints", href: "/student/complaints", icon: ClipboardList },
+    { label: "Scan Location QR", href: "/scan", icon: QrCode },
+    { label: "Notifications", href: "/notifications", icon: Bell },
+    { label: "Profile", href: "/profile", icon: User },
   ],
   faculty: [
     { label: "Dashboard", href: "/faculty", icon: LayoutDashboard },
-    { label: "Department Issues", href: "/faculty#department", icon: Building2, comingSoon: true },
-    { label: "My Complaints", href: "/faculty#complaints", icon: ClipboardList, comingSoon: true },
-    { label: "Scan Location QR", href: "/faculty#qr", icon: QrCode, comingSoon: true },
-    { label: "Notifications", href: "/faculty#notifications", icon: Bell, comingSoon: true },
+    { label: "Report Issue", href: "/faculty/report", icon: FilePlus2 },
+    { label: "Complaints & Dept", href: "/faculty/complaints", icon: ClipboardList },
+    { label: "Scan Location QR", href: "/scan", icon: QrCode },
+    { label: "Notifications", href: "/notifications", icon: Bell },
+    { label: "Profile", href: "/profile", icon: User },
   ],
   staff: [
     { label: "Workbench", href: "/staff", icon: LayoutDashboard },
-    { label: "Assigned Tickets", href: "/staff#assigned", icon: Wrench, comingSoon: true },
-    { label: "Scan Location QR", href: "/staff#qr", icon: QrCode, comingSoon: true },
-    { label: "Notifications", href: "/staff#notifications", icon: Bell, comingSoon: true },
+    { label: "Assigned Tasks", href: "/staff/tasks", icon: Wrench },
+    { label: "Scan Location QR", href: "/scan", icon: QrCode },
+    { label: "Notifications", href: "/notifications", icon: Bell },
+    { label: "Profile", href: "/profile", icon: User },
   ],
   admin: [
     { label: "Command Center", href: "/admin", icon: LayoutDashboard },
-    { label: "All Complaints", href: "/admin#complaints", icon: ClipboardList, comingSoon: true },
-    { label: "Users & Approvals", href: "/admin#users", icon: Users, comingSoon: true },
-    { label: "Campus & QR Codes", href: "/admin#locations", icon: QrCode, comingSoon: true },
-    { label: "Announcements", href: "/admin#announcements", icon: Megaphone, comingSoon: true },
-    { label: "Analytics & SLAs", href: "/admin#analytics", icon: BarChart3, comingSoon: true },
-    { label: "Audit Logs", href: "/admin#audit", icon: ShieldCheck, comingSoon: true },
+    { label: "All Complaints", href: "/admin/complaints", icon: ClipboardList },
+    { label: "Users & Approvals", href: "/admin/users", icon: Users },
+    { label: "Campus & SLA", href: "/admin/campus", icon: Building2 },
+    { label: "QR Studio", href: "/admin/qr", icon: QrCode },
+    { label: "Announcements", href: "/admin/announcements", icon: Megaphone },
+    { label: "Audit Logs", href: "/admin/audit", icon: ShieldCheck },
+    { label: "Analytics & AI", href: "/admin#analytics", icon: BarChart3, comingSoon: true },
   ],
 };
 
@@ -84,10 +93,18 @@ interface AppShellProps {
     "id" | "full_name" | "email" | "role" | "avatar_url" | "roll_or_employee_id"
   >;
   departmentName?: string | null;
+  unreadNotifications?: number;
+  recentNotifications?: NotificationItem[];
   children: React.ReactNode;
 }
 
-export function AppShell({ profile, departmentName, children }: AppShellProps) {
+export function AppShell({
+  profile,
+  departmentName,
+  unreadNotifications = 0,
+  recentNotifications = [],
+  children,
+}: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = React.useState(false);
@@ -117,9 +134,14 @@ export function AppShell({ profile, departmentName, children }: AppShellProps) {
     <nav aria-label="Primary navigation" className="flex-1 space-y-1 px-3 py-4">
       {navItems.map((item) => {
         const Icon = item.icon;
+        const isRootRoleLink = ["/student", "/faculty", "/staff", "/admin"].includes(
+          item.href
+        );
         const isActive =
           !item.comingSoon &&
-          (pathname === item.href || pathname.startsWith(`${item.href}/`));
+          (isRootRoleLink
+            ? pathname === item.href
+            : pathname === item.href || pathname.startsWith(`${item.href}/`));
         const showLabel = isMobile || !collapsed;
 
         if (item.comingSoon) {
@@ -128,10 +150,10 @@ export function AppShell({ profile, departmentName, children }: AppShellProps) {
               key={item.label}
               type="button"
               onClick={() => {
-                toast.info(`${item.label} arrives in the next build milestone.`);
+                toast.info(`${item.label} arrives in Prompt 3.`);
                 if (isMobile) setMobileOpen(false);
               }}
-              title={collapsed && !isMobile ? `${item.label} (Next Phase)` : undefined}
+              title={collapsed && !isMobile ? `${item.label} (Phase 3)` : undefined}
               className={cn(
                 "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-sidebar-muted transition-colors hover:bg-sidebar-active/60 hover:text-sidebar-fg cursor-pointer",
                 !showLabel && "justify-center px-2"
@@ -177,13 +199,13 @@ export function AppShell({ profile, departmentName, children }: AppShellProps) {
       {/* Desktop Collapsible Sidebar */}
       <aside
         className={cn(
-          "hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar-bg text-sidebar-fg transition-all duration-200 lg:flex",
+          "hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar-bg text-sidebar-fg transition-all duration-200 lg:flex print:hidden",
           collapsed ? "w-20" : "w-64"
         )}
       >
         <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
           <Link
-            href="/"
+            href={`/${profile.role}`}
             className={cn(
               "flex items-center gap-2.5 overflow-hidden",
               collapsed && "mx-auto"
@@ -231,7 +253,11 @@ export function AppShell({ profile, departmentName, children }: AppShellProps) {
 
       {/* Mobile Drawer */}
       {mobileOpen ? (
-        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden print:hidden"
+          role="dialog"
+          aria-modal="true"
+        >
           <div
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px]"
             onClick={() => setMobileOpen(false)}
@@ -265,7 +291,7 @@ export function AppShell({ profile, departmentName, children }: AppShellProps) {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur-xs sm:px-6">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur-xs sm:px-6 print:hidden">
           <div className="flex items-center gap-3">
             <Button
               type="button"
@@ -289,7 +315,13 @@ export function AppShell({ profile, departmentName, children }: AppShellProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <NotificationBell
+              userId={profile.id}
+              userRole={profile.role}
+              initialUnreadCount={unreadNotifications}
+              initialItems={recentNotifications}
+            />
             <ThemeToggle />
 
             <DropdownMenu>
@@ -324,6 +356,19 @@ export function AppShell({ profile, departmentName, children }: AppShellProps) {
                   </p>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link href="/profile">
+                    <User className="h-4 w-4" />
+                    <span>My Profile</span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/notifications">
+                    <Bell className="h-4 w-4" />
+                    <span>Notifications</span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem
                   disabled={signingOut}
                   onSelect={() => {
@@ -339,8 +384,8 @@ export function AppShell({ profile, departmentName, children }: AppShellProps) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto w-full max-w-7xl">{children}</div>
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 print:p-0">
+          <div className="mx-auto w-full max-w-7xl print:max-w-none">{children}</div>
         </main>
       </div>
     </div>

@@ -24,7 +24,7 @@
 | View unassigned complaints | **No** | **No** | Same dept only | **No** | Yes |
 | Assign / reassign staff | **No** | **No** | **No** | **No** | Yes |
 | Accept / reject assignment | **No** | **No** | **No** | Yes (own active assignment; reject requires reason) | Yes |
-| Update complaint status (work progress / resolve) | Verify / Reopen own | **No** | Verify / Reopen own | Assigned complaints only | Any complaint |
+| Update complaint status (work progress / resolve) | Cancel (`submitted`), Verify/Close (`resolved`), Reopen (<=7d) own | **No** | Same as Student + Verify/Close resolved complaints in own department | Assigned complaints only (`accepted`, `in_progress`, On Hold with reason, `resolved` with mandatory proof photo) | Any valid state-machine transition |
 | Upload reporter evidence image | Own complaints | **No** | Own complaints | **No** | Any complaint |
 | Upload resolution proof image | **No** | **No** | **No** | Assigned complaints only | Any complaint |
 | Post public comment | Own complaints | **No** | Own + dept complaints | Assigned complaints | Any complaint |
@@ -40,7 +40,8 @@
 ## 3. Route Access Rules
 | Path Prefix | Allowed Roles | Unauthorized Behavior |
 |---|---|---|
-| `/`, `/login`, `/signup`, `/forgot-password`, `/reset-password` | Public (authenticated users redirected from `/login` & `/signup` to role home) | — |
+| `/`, `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/r/[token]` | Public (`/r/[token]` redirects unauthenticated visitors to `/login?redirect=/r/[token]`) | — |
+| `/scan`, `/profile`, `/notifications` | Any authenticated active user | Redirect to `/login?redirect=<path>` |
 | `/pending-approval` | Authenticated users with `approval_status = 'pending'` | Redirect to role home (or `/login`) |
 | `/access-denied` | Any authenticated user | Redirect to `/login` if unauthenticated |
 | `/student`, `/student/*` | `student` (`approval_status = 'approved'`) | Redirect to `/pending-approval` or `/access-denied` |

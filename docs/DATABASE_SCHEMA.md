@@ -249,4 +249,5 @@ erDiagram
 4. `supabase/migrations/0004_functions_and_triggers.sql`
 5. `supabase/migrations/0005_rls_policies.sql`
 6. `supabase/migrations/0006_storage_buckets_and_policies.sql`
-7. Combined single-file bundle: `supabase/all_migrations.sql`
+7. `supabase/migrations/0007_realtime_and_workflow_enhancements.sql` (Supabase Realtime publications for `notifications`, `complaints`, `assignments`, `comments`, `announcements`; reporter cancel & department-faculty verification RLS update; announcement fanout trigger)
+8. Combined single-file bundle: `supabase/all_migrations.sql`

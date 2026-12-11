@@ -42,13 +42,20 @@ export async function updateSessionAndGuard(request: NextRequest) {
     (entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`)
   );
   const isProtectedStatusPage =
-    pathname === "/pending-approval" || pathname === "/access-denied";
+    pathname === "/pending-approval" ||
+    pathname === "/access-denied" ||
+    pathname === "/profile" ||
+    pathname === "/notifications" ||
+    pathname === "/scan";
 
   if (!user) {
     if (matchedRoleRoute || isProtectedStatusPage) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
-      loginUrl.searchParams.set("redirect", pathname);
+      const fullPath = request.nextUrl.search
+        ? `${pathname}${request.nextUrl.search}`
+        : pathname;
+      loginUrl.searchParams.set("redirect", fullPath);
       return NextResponse.redirect(loginUrl);
     }
     return supabaseResponse;

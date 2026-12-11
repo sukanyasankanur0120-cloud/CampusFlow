@@ -77,14 +77,21 @@ export async function signInAction(
 
   const roleHome = getPostLoginRoute(profile);
 
-  // Respect safe internal redirect only if it stays within the user's own role prefix
+  // Respect safe internal redirect if it stays within the user's own role prefix or shared routes
+  const isSafeSharedRedirect =
+    requestedRedirect !== undefined &&
+    (requestedRedirect.startsWith("/r/") ||
+      requestedRedirect === "/scan" ||
+      requestedRedirect === "/profile" ||
+      requestedRedirect === "/notifications");
+
   if (
     requestedRedirect &&
     requestedRedirect.startsWith("/") &&
     !requestedRedirect.startsWith("//") &&
     profile.approval_status === "approved" &&
     profile.is_active &&
-    requestedRedirect.startsWith(`/${profile.role}`)
+    (requestedRedirect.startsWith(`/${profile.role}`) || isSafeSharedRedirect)
   ) {
     return { ok: true, redirectTo: requestedRedirect };
   }
