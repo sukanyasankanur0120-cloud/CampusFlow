@@ -3,6 +3,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { getPublicEnv } from "@/lib/env";
 import {
+  checkSlidingWindowRateLimit,
+  clearRateLimitKey,
+} from "@/server/auth/rate-limit";
+import {
   forgotPasswordSchema,
   loginSchema,
   resetPasswordSchema,
@@ -48,6 +52,15 @@ export async function signInAction(
     };
   }
 
+  const rateKey = `login:${parsed.data.email.toLowerCase()}`;
+  const rl = checkSlidingWindowRateLimit(rateKey, 15, 10 * 60 * 1000);
+  if (!rl.allowed) {
+    return {
+      ok: false,
+      error: `Too many sign-in attempts. Please wait ${rl.retryAfterSec}s and try again.`,
+    };
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({
     email: parsed.data.email,
@@ -57,9 +70,11 @@ export async function signInAction(
   if (error || !data.user) {
     return {
       ok: false,
-      error: error?.message ?? "Invalid email or password.",
+      error: "Invalid email or password.",
     };
   }
+
+  clearRateLimitKey(rateKey);
 
   const { data: profile, error: profileErr } = await supabase
     .from("profiles")
@@ -106,6 +121,18 @@ export async function signUpAction(input: SignupInput): Promise<AuthActionResult
       ok: false,
       error: "Please fix the highlighted fields.",
       fieldErrors: mapZodIssues(parsed.error.issues),
+    };
+  }
+
+  const forgotRl = checkSlidingWindowRateLimit(
+    `forgot:${parsed.data.email.toLowerCase()}`,
+    5,
+    15 * 60 * 1000
+  );
+  if (!forgotRl.allowed) {
+    return {
+      ok: false,
+      error: `Too many reset requests. Please try again in ${forgotRl.retryAfterSec}s.`,
     };
   }
 
@@ -166,6 +193,18 @@ export async function forgotPasswordAction(
     return {
       ok: false,
       fieldErrors: mapZodIssues(parsed.error.issues),
+    };
+  }
+
+  const forgotRl = checkSlidingWindowRateLimit(
+    `forgot:${parsed.data.email.toLowerCase()}`,
+    5,
+    15 * 60 * 1000
+  );
+  if (!forgotRl.allowed) {
+    return {
+      ok: false,
+      error: `Too many reset requests. Please try again in ${forgotRl.retryAfterSec}s.`,
     };
   }
 

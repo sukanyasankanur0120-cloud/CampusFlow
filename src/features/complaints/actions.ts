@@ -7,6 +7,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAuth, requireRole } from "@/server/auth/guards";
 import {
   ALLOWED_IMAGE_MIMES,
+  COMPLAINT_CATEGORY_VALUES,
+  COMPLAINT_PRIORITY_VALUES,
   MAX_COMPLAINT_IMAGE_BYTES,
   MAX_COMPLAINT_IMAGES,
   addCommentSchema,
@@ -46,6 +48,14 @@ function mapIssues(
     if (!out[k]) out[k] = issue.message;
   }
   return out;
+}
+
+const ALLOWED_IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp"]);
+
+function hasAllowedImageExtension(filename: string): boolean {
+  const parts = filename.toLowerCase().split(".");
+  if (parts.length < 2) return true; // blob/generated filenames without extension rely on MIME check
+  return ALLOWED_IMAGE_EXTS.has(parts[parts.length - 1] ?? "");
 }
 
 function sanitizeExt(mime: string): string {
@@ -106,10 +116,10 @@ export async function submitComplaintAction(
   }
 
   for (const file of rawFiles) {
-    if (!ALLOWED_IMAGE_MIMES.has(file.type)) {
+    if (!ALLOWED_IMAGE_MIMES.has(file.type) || !hasAllowedImageExtension(file.name)) {
       return {
         ok: false,
-        error: `Unsupported file type for "${file.name}". Use JPEG, PNG, or WebP.`,
+        error: `Unsupported file type or extension for "${file.name}". Use JPEG, PNG, or WebP.`,
       };
     }
     if (file.size > MAX_COMPLAINT_IMAGE_BYTES) {
@@ -170,6 +180,19 @@ export async function submitComplaintAction(
     slaPolicy
   );
 
+  const rawAiCat = formData.get("aiSuggestedCategory");
+  const rawAiPri = formData.get("aiSuggestedPriority");
+  const aiSuggestedCategory =
+    typeof rawAiCat === "string" &&
+    (COMPLAINT_CATEGORY_VALUES as readonly string[]).includes(rawAiCat)
+      ? (rawAiCat as (typeof COMPLAINT_CATEGORY_VALUES)[number])
+      : null;
+  const aiSuggestedPriority =
+    typeof rawAiPri === "string" &&
+    (COMPLAINT_PRIORITY_VALUES as readonly string[]).includes(rawAiPri)
+      ? (rawAiPri as (typeof COMPLAINT_PRIORITY_VALUES)[number])
+      : null;
+
   // Insert via RLS-enforced user session client.
   // Pre-generate UUID and read back in a second RLS-enforced statement so
   // Postgres STABLE can_access_complaint() sees the committed row snapshot.
@@ -184,6 +207,8 @@ export async function submitComplaintAction(
     location_id: parsed.data.locationId,
     reporter_id: ctx.userId,
     department_id: targetDeptId,
+    ai_suggested_category: aiSuggestedCategory,
+    ai_suggested_priority: aiSuggestedPriority,
     sla_due_at: slaDueAt.toISOString(),
     is_seed: false,
   });

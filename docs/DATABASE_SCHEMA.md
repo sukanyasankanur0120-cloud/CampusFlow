@@ -250,4 +250,5 @@ erDiagram
 5. `supabase/migrations/0005_rls_policies.sql`
 6. `supabase/migrations/0006_storage_buckets_and_policies.sql`
 7. `supabase/migrations/0007_realtime_and_workflow_enhancements.sql` (Supabase Realtime publications for `notifications`, `complaints`, `assignments`, `comments`, `announcements`; reporter cancel & department-faculty verification RLS update; announcement fanout trigger)
-8. Combined single-file bundle: `supabase/all_migrations.sql`
+8. `supabase/migrations/0008_analytics_pg_trgm.sql` (`pg_trgm` extension + GIN trigram indexes on `complaints.title`/`description`, composite analytics indexes, `v_recurring_problems` SQL view, `find_similar_open_complaints()` RPC)
+9. Combined single-file bundle: `supabase/all_migrations.sql`

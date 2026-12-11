@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   CheckCircle2,
   Loader2,
   Lock,
@@ -10,11 +11,18 @@ import {
   QrCode,
   Search,
   Send,
+  Sparkles,
   Trash2,
   Unlock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { submitComplaintAction } from "@/features/complaints/actions";
+import {
+  aiSuggestTriageAction,
+  findSimilarComplaintsAction,
+} from "@/features/ai/actions";
+import type { AiTriageSuggestion } from "@/lib/ai/schemas";
+import { CATEGORY_LABELS, PRIORITY_LABELS } from "@/lib/workflow/state-machine";
 import { compressImageFile } from "@/lib/image-compression";
 import type {
   ReferenceCategory,
@@ -88,6 +96,23 @@ export function ComplaintReportForm({
   const [compressing, setCompressing] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
+
+  // AI triage suggestion + similar duplicate check state
+  const [aiLoading, setAiLoading] = React.useState(false);
+  const [aiSuggestion, setAiSuggestion] = React.useState<{
+    data: AiTriageSuggestion;
+    aiGenerated: boolean;
+  } | null>(null);
+  const [similarMatches, setSimilarMatches] = React.useState<
+    Array<{
+      id: string;
+      ticket_id: string;
+      title: string;
+      likelihood: string;
+      reason: string;
+    }>
+  >([]);
+  const [checkingDupes, setCheckingDupes] = React.useState(false);
 
   // Restore saved draft from localStorage on mount (respecting QR prefilled location)
   React.useEffect(() => {
@@ -197,6 +222,51 @@ export function ComplaintReportForm({
     toast.info("Draft cleared.");
   };
 
+  const handleAiSuggest = async () => {
+    if (title.trim().length < 4) {
+      toast.info("Type a short issue title first so AI can suggest a category and priority.");
+      return;
+    }
+    setAiLoading(true);
+    try {
+      const res = await aiSuggestTriageAction({
+        title,
+        description,
+        locationName: selectedLocation?.name,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setAiSuggestion({ data: res.suggestion, aiGenerated: res.aiGenerated });
+      if (res.rateLimited) {
+        toast.info("AI rate limit reached; showing rule-based suggestion.");
+      }
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleCheckSimilar = async () => {
+    if (!locationId || title.trim().length < 4) return;
+    setCheckingDupes(true);
+    try {
+      const res = await findSimilarComplaintsAction({
+        locationId,
+        title,
+        description,
+      });
+      if (res.ok) {
+        setSimilarMatches(res.matches);
+        if (res.matches.length === 0) {
+          toast.success("No duplicate open complaints found at this location.");
+        }
+      }
+    } finally {
+      setCheckingDupes(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
@@ -210,6 +280,10 @@ export function ComplaintReportForm({
       fd.set("category", category);
       fd.set("priority", priority);
       fd.set("locationId", locationId);
+      if (aiSuggestion) {
+        fd.set("aiSuggestedCategory", aiSuggestion.data.category);
+        fd.set("aiSuggestedPriority", aiSuggestion.data.priority);
+      }
       for (const file of files) {
         fd.append("photos", file);
       }
@@ -481,6 +555,94 @@ export function ComplaintReportForm({
               required
             />
           </FormField>
+
+          {/* Optional Human-Reviewed AI Triage & Duplicate Detection */}
+          <div className="space-y-3 rounded-xl border border-border bg-secondary/35 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <Sparkles className="h-3.5 w-3.5 text-brand-blue" />
+                <span>Optional AI Assistance (human-reviewed)</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={aiLoading || title.trim().length < 4}
+                  onClick={() => void handleAiSuggest()}
+                >
+                  {aiLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  Suggest Category &amp; Priority
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={checkingDupes || !locationId || title.trim().length < 4}
+                  onClick={() => void handleCheckSimilar()}
+                >
+                  {checkingDupes ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Search className="h-3.5 w-3.5" />
+                  )}
+                  Check Similar Tickets
+                </Button>
+              </div>
+            </div>
+
+            {aiSuggestion ? (
+              <div className="flex flex-col gap-2.5 rounded-lg border border-brand-blue/30 bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1 text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant={aiSuggestion.aiGenerated ? "info" : "secondary"}>
+                      {aiSuggestion.aiGenerated
+                        ? "AI-Generated Suggestion"
+                        : "Rule-Based Suggestion"}
+                    </Badge>
+                    <span className="font-semibold text-foreground">
+                      {CATEGORY_LABELS[aiSuggestion.data.category]} &middot;{" "}
+                      {PRIORITY_LABELS[aiSuggestion.data.priority]}
+                    </span>
+                  </div>
+                  <p className="text-muted-foreground">{aiSuggestion.data.rationale}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="brand"
+                  size="sm"
+                  onClick={() => {
+                    setCategory(aiSuggestion.data.category);
+                    setPriority(aiSuggestion.data.priority);
+                    toast.success("Applied AI suggestion. You can still edit before submitting.");
+                  }}
+                >
+                  Apply Suggestion
+                </Button>
+              </div>
+            ) : null}
+
+            {similarMatches.length > 0 ? (
+              <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-3 text-xs dark:border-amber-900 dark:bg-amber-950/50">
+                <p className="flex items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-200">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Possible similar open ticket(s) at this location:
+                </p>
+                <ul className="mt-1.5 space-y-1 text-amber-900/90 dark:text-amber-200/90">
+                  {similarMatches.map((m) => (
+                    <li key={m.id}>
+                      <span className="font-mono font-semibold">{m.ticket_id}</span> —{" "}
+                      {m.title} ({m.likelihood}: {m.reason})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
         </CardContent>
       </Card>
 

@@ -75,7 +75,10 @@ export async function uploadAvatarAction(formData: FormData) {
     return { ok: false, error: "Choose an image file to upload." };
   }
 
-  if (!ALLOWED_IMAGE_MIMES.has(file.type)) {
+  const allowedExts = new Set(["jpg", "jpeg", "png", "webp"]);
+  const parts = file.name.toLowerCase().split(".");
+  const extOk = parts.length < 2 || allowedExts.has(parts[parts.length - 1] ?? "");
+  if (!ALLOWED_IMAGE_MIMES.has(file.type) || !extOk) {
     return { ok: false, error: "Avatar must be JPEG, PNG, or WebP." };
   }
   if (file.size > 2 * 1024 * 1024) {

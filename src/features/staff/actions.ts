@@ -393,8 +393,11 @@ export async function resolveTaskWithProofAction(formData: FormData) {
     return { ok: false, error: `Maximum ${MAX_COMPLAINT_IMAGES} photos per upload.` };
   }
 
+  const allowedExts = new Set(["jpg", "jpeg", "png", "webp"]);
   for (const file of files) {
-    if (!ALLOWED_IMAGE_MIMES.has(file.type)) {
+    const extParts = file.name.toLowerCase().split(".");
+    const extOk = extParts.length < 2 || allowedExts.has(extParts[extParts.length - 1] ?? "");
+    if (!ALLOWED_IMAGE_MIMES.has(file.type) || !extOk) {
       return {
         ok: false,
         error: `"${file.name}" must be JPEG, PNG, or WebP.`,

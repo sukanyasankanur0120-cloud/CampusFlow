@@ -2,85 +2,112 @@
 
 **One Campus. One Platform. Everything Connected.**
 
-CampusFlow is a production-grade full-stack campus complaint and facility operations platform built with Next.js (App Router, TypeScript strict), Tailwind CSS, shadcn/ui-inspired Radix primitives, Supabase (Postgres, Auth, Storage, Realtime, RLS), and server-side Google Gemini AI.
+CampusFlow is a production-style full-stack campus complaint and facility operations platform built with **Next.js 16 (App Router, TypeScript strict)**, **Tailwind CSS v4**, **Radix UI**, **Recharts**, **Supabase (PostgreSQL, Auth, Storage, Realtime, RLS)**, and server-side **Google Gemini AI (`@google/genai`)**.
 
-## Documentation
-- [Project Plan](docs/PROJECT_PLAN.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Software Requirements Specification (SRS)](docs/SRS.md)
-- [Database Schema & ER Diagram](docs/DATABASE_SCHEMA.md)
-- [Security & RLS Policy Matrix](docs/SECURITY.md)
-- [Roles & Permissions Matrix](docs/ROLES_PERMISSIONS.md)
-- [Assumptions](docs/ASSUMPTIONS.md)
-- [Coding Conventions (`AGENTS.md`)](AGENTS.md)
+---
 
-## Quick Start
+## Key Capabilities
+- **4 Role-Scoped Portals**: Student, Faculty (admin-approved, department-scoped), Operations Staff (assignment-only), and Campus Administrator — enforced via Next.js 16 Proxy, server guards, and PostgreSQL RLS on all 14 tables + 3 private/public Storage buckets.
+- **QR Smart Reporting**: Cryptographically random opaque QR tokens (`/r/[token]`), downloadable 512px PNGs, printable A4 poster sheets (`/admin/qr/print`), in-app camera scanner (`/scan`) with manual room-code fallback, and scan count tracking.
+- **Accountable 10-State Workflow**: Auto-generated `CF-YYYY-NNNNNN` ticket IDs, priority + category SLA deadlines, client-side photo compression (up to 4 photos), `localStorage` draft autosave, mandatory resolution proof photos, 7-day reopen window, 1–5 star verification feedback, and append-only `status_history` & `audit_logs`.
+- **Operations Analytics & Exports**: Server-aggregated Recharts dashboards (Admin campus-wide & Faculty department-scoped) covering volume over time, status/category/priority breakdowns, backlog aging (`0-2d`, `3-7d`, `8-14d`, `15d+`), peak hours/weekdays, satisfaction trend, department & staff performance, location hotspots, chronic **Recurring Problems (3+ in 30d)**, formula-safe CSV exports, and print-ready PDF reports.
+- **Safe Server-Only CampusFlow AI**: Optional human-reviewed triage suggestions (with accuracy tracking), admin thread summarization, two-stage (`pg_trgm` + Gemini) duplicate detection, and a natural-language admin analytics assistant constrained to **6 whitelisted parameterized templates (never raw SQL)** with deterministic fallback if `GEMINI_API_KEY` is missing.
+- **Realtime & PWA**: Supabase Realtime notifications bell + live toasts, dark/light themes, installable Web App Manifest (`/manifest.webmanifest`), and hardened CSP/HSTS/security headers.
 
-### 1. Environment Variables
-Copy `.env.example` to `.env.local` and supply your Supabase and Gemini credentials:
-```bash
-cp .env.example .env.local
-```
+---
 
-> **Security:** Never commit `.env.local` or expose `SUPABASE_SERVICE_ROLE_KEY` or `GEMINI_API_KEY` to client code.
+## Setup in Under 10 Steps
 
-### 2. Install Dependencies
-```bash
-npm install
-```
+1. **Clone the repository**
+   ```bash
+   git clone <your-repo-url> campusflow
+   cd campusflow
+   ```
+2. **Install dependencies** (requires Node.js 20+ and npm 10+)
+   ```bash
+   npm install
+   ```
+3. **Configure environment variables**
+   ```bash
+   cp .env.example .env.local
+   ```
+   Fill in `.env.local`:
+   - `NEXT_PUBLIC_SUPABASE_URL` — Supabase Project URL
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase publishable/anon key
+   - `SUPABASE_SERVICE_ROLE_KEY` — Server-only secret/service-role key (never exposed to browser)
+   - `GEMINI_API_KEY` — Optional server-only Gemini API key (app works fully without it via fallback)
+   - `NEXT_PUBLIC_APP_URL` — `http://localhost:3000` (or production URL)
+4. **Apply SQL migrations in Supabase**
+   Open your Supabase Dashboard → **SQL Editor**, paste the entire contents of [`supabase/all_migrations.sql`](supabase/all_migrations.sql) (migrations `0001`–`0008`), and click **Run**.
+5. **Seed development data** (`is_seed = true`)
+   ```bash
+   npm run seed
+   ```
+   *(To reset demo data later without touching real user records, run `npm run reset:demo`.)*
+6. **Start the development server**
+   ```bash
+   npm run dev
+   ```
+   Open [http://localhost:3000](http://localhost:3000).
+7. **Run verification suites**
+   ```bash
+   npm run typecheck
+   npm run lint
+   npm run test:unit
+   npm run test:rls
+   npm run build
+   npm run test:e2e
+   ```
 
-### 3. Apply Database Migrations to Supabase
-All versioned SQL migrations live in `supabase/migrations/` (`0001` through `0006`) and are bundled into a single idempotent file at `supabase/all_migrations.sql`.
+---
 
-**Option A — Supabase SQL Editor (recommended when CLI is not linked):**
-1. Open your Supabase Dashboard: `https://supabase.com/dashboard/project/gqomyonxomlnpwohegqn/sql/new`
-2. Open [`supabase/all_migrations.sql`](supabase/all_migrations.sql) and copy its entire contents.
-3. Paste into the SQL Editor and click **Run**.
-4. Verify all 14 tables appear under **Table Editor** and all 3 buckets (`complaint-evidence`, `resolution-proof`, `avatars`) appear under **Storage**.
+## npm Scripts
+| Script | Purpose |
+|---|---|
+| `npm run dev` | Start Next.js 16 Turbopack dev server on `http://localhost:3000` |
+| `npm run build` / `npm run start` | Production build & server |
+| `npm run typecheck` | TypeScript strict check (`tsc --noEmit`) |
+| `npm run lint` | ESLint 9 + Next.js Core Web Vitals & React 19 checks |
+| `npm run seed` | Idempotently seed 6 departments, 25 locations/QRs, 11 users, 60 complaints (`is_seed = true`) |
+| `npm run reset:demo` | Purge only `is_seed = true` records and re-seed cleanly |
+| `npm run db:bundle` | Regenerate `supabase/all_migrations.sql` from `supabase/migrations/*.sql` |
+| `npm run test:unit` | Run Vitest unit tests (state machine, SLA, analytics, CSV, AI safety/fallbacks) |
+| `npm run test:rls` | Run live PostgreSQL RLS security tests against Supabase |
+| `npm run test:e2e` | Run Playwright end-to-end tests against real Next.js + Supabase |
 
-**Option B — Supabase CLI (if you have a PAT and DB password):**
-```bash
-npx supabase login
-npx supabase link --project-ref gqomyonxomlnpwohegqn
-npx supabase db push
-```
+---
 
-### 4. Seed Development Data
-After applying migrations, run the idempotent seed script (all seeded records are marked `is_seed = true`):
-```bash
-npm run seed
-```
-
-This creates:
-- **6 departments** (`CSE`, `ECE`, `IT`, `MAINT`, `HOSTEL`, `HKSEC`)
-- **10 complaint categories** with default routing & SLA hours
-- **25 campus locations** across academic blocks, labs, hostels, library, canteen, washrooms, parking, and sports complex — each with an active QR token
-- **11 user accounts** (1 admin, 2 faculty, 3 staff, 5 students)
-- **60 sample complaints** distributed across the last 90 days with varied statuses, assignments, comments, feedback, and announcements
-
-### 5. Development Seed Account Credentials
+## Development Demo Accounts
 **Default password for all seeded accounts:** `CampusFlow@2026!`
 
-| Role | Email | Name | ID | Department |
-|---|---|---|---|---|
-| **Admin** | `admin@campusflow.edu` | Dr. Arvind Kulkarni | `ADM-001` | Estate & Facilities Maintenance |
-| **Faculty** | `faculty.cse@campusflow.edu` | Prof. Meera Nair | `FAC-CSE-101` | Computer Science & Engineering |
-| **Faculty** | `faculty.ece@campusflow.edu` | Prof. Rajeshwar Rao | `FAC-ECE-102` | Electronics & Communication |
-| **Staff** | `staff.maint@campusflow.edu` | Suresh Verma | `STF-MNT-201` | Estate & Facilities Maintenance |
-| **Staff** | `staff.it@campusflow.edu` | Kavita Deshmukh | `STF-IT-202` | IT & Campus Network |
-| **Staff** | `staff.hk@campusflow.edu` | Ramesh Yadav | `STF-HK-203` | Housekeeping & Campus Security |
-| **Student** | `student1@campusflow.edu` | Aarav Sharma | `23CSE001` | Computer Science & Engineering |
-| **Student** | `student2@campusflow.edu` | Diya Patel | `23CSE014` | Computer Science & Engineering |
-| **Student** | `student3@campusflow.edu` | Rohan Iyer | `23ECE022` | Electronics & Communication |
-| **Student** | `student4@campusflow.edu` | Ananya Krishnan | `24CSE045` | Computer Science & Engineering |
-| **Student** | `student5@campusflow.edu` | Kabir Menon | `24ECE067` | Electronics & Communication |
+| Role | Email | Name | Department |
+|---|---|---|---|
+| **Admin** | `admin@campusflow.edu` | Dr. Arvind Kulkarni | Estate & Facilities Maintenance |
+| **Faculty** | `faculty.cse@campusflow.edu` | Prof. Meera Nair | Computer Science & Engineering |
+| **Faculty** | `faculty.ece@campusflow.edu` | Prof. Rajeshwar Rao | Electronics & Communication |
+| **Staff** | `staff.maint@campusflow.edu` | Suresh Verma | Estate & Facilities Maintenance |
+| **Staff** | `staff.it@campusflow.edu` | Kavita Deshmukh | IT & Campus Network |
+| **Staff** | `staff.hk@campusflow.edu` | Ramesh Yadav | Housekeeping & Campus Security |
+| **Student** | `student1@campusflow.edu` | Aarav Sharma (`23CSE001`) | Computer Science & Engineering |
+| **Student** | `student2@campusflow.edu` | Diya Patel (`23CSE014`) | Computer Science & Engineering |
+| **Student** | `student3@campusflow.edu` | Rohan Iyer (`23ECE022`) | Electronics & Communication |
+| **Student** | `student4@campusflow.edu` | Ananya Krishnan (`24CSE045`) | Computer Science & Engineering |
+| **Student** | `student5@campusflow.edu` | Kabir Menon (`24ECE067`) | Electronics & Communication |
 
-### 6. Run Locally & Verify
-```bash
-npm run dev          # http://localhost:3000
-npm run typecheck    # TypeScript strict check
-npm run lint         # ESLint
-npm run build        # Production build
-npm run test:unit    # Unit tests (Vitest)
-npm run test:rls     # Live Supabase RLS security tests (requires migrations + seed)
-```
+---
+
+## Documentation Index
+- [Project Plan](docs/PROJECT_PLAN.md)
+- [System Architecture](docs/ARCHITECTURE.md)
+- [Software Requirements Specification (SRS)](docs/SRS.md)
+- [Database Schema & ER Diagram](docs/DATABASE_SCHEMA.md)
+- [Server Actions & API Documentation](docs/API_DOCUMENTATION.md)
+- [Security Architecture, RLS Matrix & Threat Model](docs/SECURITY.md)
+- [Roles & Permissions Matrix](docs/ROLES_PERMISSIONS.md)
+- [Testing Strategy](docs/TESTING_STRATEGY.md)
+- [Assumptions Log](docs/ASSUMPTIONS.md)
+- [Viva Preparation (40 Q&A)](docs/VIVA_PREP.md)
+- [Complete Final Project Report](docs/FINAL_REPORT.md)
+- [7-Minute Live Demo Script](docs/DEMO_SCRIPT.md)
+- [Future Scope](docs/FUTURE_SCOPE.md)
+- [Coding Conventions (`AGENTS.md`)](AGENTS.md)

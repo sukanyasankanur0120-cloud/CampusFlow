@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { Toaster } from "sonner";
 import { ThemeProvider } from "@/components/providers/theme-provider";
@@ -10,6 +10,13 @@ const inter = Inter({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F7F9FC" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B1120" },
+  ],
+};
+
 export const metadata: Metadata = {
   title: {
     default: "CampusFlow — One Campus. One Platform. Everything Connected.",
@@ -17,6 +24,12 @@ export const metadata: Metadata = {
   },
   description:
     "Production campus complaint and facility operations platform uniting students, faculty, maintenance staff, and administration.",
+  applicationName: "CampusFlow",
+  appleWebApp: {
+    capable: true,
+    title: "CampusFlow",
+    statusBarStyle: "default",
+  },
 };
 
 export default function RootLayout({

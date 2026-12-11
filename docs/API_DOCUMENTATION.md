@@ -57,5 +57,20 @@ All mutations are implemented as Next.js Server Actions validated with Zod and p
 ## 6. Notifications & Profile (`src/features/notifications/actions.ts`, `src/features/profile/actions.ts`)
 - `markNotificationReadAction(id)` / `markAllNotificationsReadAction()` — owner-scoped via RLS.
 - `updateProfileAction({ fullName, phone })` — updates non-privileged profile fields only.
-- `uploadAvatarAction(formData)` — uploads avatar (<= 2 MB, JPEG/PNG/WebP) to `avatars/<userId>/...`.
+- `uploadAvatarAction(formData)` — uploads avatar (<= 2 MB, JPEG/PNG/WebP + extension check) to `avatars/<userId>/...`.
 - `changePasswordAction({ currentPassword, newPassword, confirmPassword })` — verifies current password then updates via Supabase Auth.
+
+## 7. Analytics & CSV Export (`src/app/api/analytics/export/route.ts`, `src/server/analytics/queries.ts`)
+| Route / Function | Allowed Roles | Behavior |
+|---|---|---|
+| `GET /api/analytics/export` | `admin`, `faculty` (403 for `student`/`staff`) | Streams RFC-4180 CSV (`type=complaints\|departments\|staff\|locations`, `range`, `granularity`, `departmentId`, `locationId`) with spreadsheet formula-injection escaping (`escapeCsvCell`). Faculty exports are strictly locked to their own `department_id`. |
+
+## 8. CampusFlow AI (`src/features/ai/actions.ts`, `src/server/ai/gemini.ts`)
+All AI calls run exclusively on the server via `@google/genai` (`gemini-3.5-flash-lite`), sanitize untrusted text into `<untrusted_user_data>` XML delimiters, validate JSON output via Zod, enforce 12s timeout + 1 retry + 25 calls/15 min rate limit, log PII-free telemetry to `audit_logs` (`entity_type = 'ai_usage'`), and fall back gracefully if `GEMINI_API_KEY` is missing or unreachable.
+
+| Action | Allowed Roles | Behavior |
+|---|---|---|
+| `aiSuggestTriageAction({ title, description, locationName? })` | Authenticated | Suggests `category`, `priority`, `confidence`, and `rationale` (user confirms before applying; saved to `ai_suggested_category`/`ai_suggested_priority`). |
+| `findSimilarComplaintsAction({ locationId, title, description? })` | Authenticated | Stage 1 queries recent open complaints at same `locationId` via `pg_trgm` RPC (or JS bigram fallback); Stage 2 asks Gemini only to confirm likely duplicates. |
+| `aiSummarizeComplaintAction(complaintId)` | `admin` | Summarizes complaint description & comments into executive summary, key points, and suggested next step. |
+| `askAnalyticsAssistantAction(question)` | `admin` | Maps plain-English question strictly into ONE of 6 whitelisted parameterized templates (`NL_TEMPLATE_IDS`) — never raw SQL — and returns table, chart data, and plain-English answer. |

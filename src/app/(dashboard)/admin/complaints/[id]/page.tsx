@@ -6,6 +6,7 @@ import { requireAdmin } from "@/server/auth/guards";
 import { getComplaintDetail, getStaffWorkloads } from "@/server/complaints/queries";
 import { ComplaintDetailClient } from "@/features/complaints/components/complaint-detail-client";
 import { AdminComplaintActionPanel } from "@/features/admin/components/admin-complaint-action-panel";
+import { AdminThreadSummaryCard } from "@/features/ai/components/admin-thread-summary-card";
 
 export const metadata: Metadata = {
   title: "Admin Complaint Workbench",
@@ -43,14 +44,17 @@ export default async function AdminComplaintDetailPage({
       currentUserDepartmentId={ctx.profile.department_id}
       backHref="/admin/complaints"
       extraSidePanel={
-        <AdminComplaintActionPanel
-          complaintId={detail.complaint.id}
-          currentStatus={detail.complaint.status}
-          currentPriority={detail.complaint.priority}
-          currentStaffId={detail.activeAssignment?.staff_id ?? null}
-          staffList={staffList}
-          otherComplaints={othersRes.data ?? []}
-        />
+        <div className="space-y-6">
+          <AdminComplaintActionPanel
+            complaintId={detail.complaint.id}
+            currentStatus={detail.complaint.status}
+            currentPriority={detail.complaint.priority}
+            currentStaffId={detail.activeAssignment?.staff_id ?? null}
+            staffList={staffList}
+            otherComplaints={othersRes.data ?? []}
+          />
+          <AdminThreadSummaryCard complaintId={detail.complaint.id} />
+        </div>
       }
     />
   );

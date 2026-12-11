@@ -64,6 +64,7 @@ const ROLE_NAV_ITEMS: Record<UserRole, NavItem[]> = {
     { label: "Dashboard", href: "/faculty", icon: LayoutDashboard },
     { label: "Report Issue", href: "/faculty/report", icon: FilePlus2 },
     { label: "Complaints & Dept", href: "/faculty/complaints", icon: ClipboardList },
+    { label: "Dept Analytics", href: "/faculty/analytics", icon: BarChart3 },
     { label: "Scan Location QR", href: "/scan", icon: QrCode },
     { label: "Notifications", href: "/notifications", icon: Bell },
     { label: "Profile", href: "/profile", icon: User },
@@ -83,7 +84,7 @@ const ROLE_NAV_ITEMS: Record<UserRole, NavItem[]> = {
     { label: "QR Studio", href: "/admin/qr", icon: QrCode },
     { label: "Announcements", href: "/admin/announcements", icon: Megaphone },
     { label: "Audit Logs", href: "/admin/audit", icon: ShieldCheck },
-    { label: "Analytics & AI", href: "/admin#analytics", icon: BarChart3, comingSoon: true },
+    { label: "Analytics & AI", href: "/admin/analytics", icon: BarChart3 },
   ],
 };
 
