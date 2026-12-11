@@ -1,0 +1,1914 @@
+-- ============================================================================
+-- CampusFlow — Combined SQL Migrations Bundle
+-- Generated from supabase/migrations/ (6 files)
+-- Safe to run in Supabase Dashboard -> SQL Editor (idempotent)
+-- ============================================================================
+
+BEGIN;
+
+-- >>> BEGIN 0001_enums_and_extensions.sql
+-- ============================================================================
+-- 0001_enums_and_extensions.sql
+-- Extensions, PostgreSQL enum types, and sequences for CampusFlow
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+DO $$ BEGIN
+  CREATE TYPE public.user_role AS ENUM ('student', 'faculty', 'staff', 'admin');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.approval_status AS ENUM ('approved', 'pending', 'rejected');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.location_type AS ENUM (
+    'classroom',
+    'lab',
+    'hostel',
+    'library',
+    'canteen',
+    'washroom',
+    'parking',
+    'auditorium',
+    'office',
+    'corridor',
+    'sports',
+    'other'
+  );
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.complaint_category AS ENUM (
+    'electrical',
+    'plumbing',
+    'it_network',
+    'cleanliness',
+    'furniture',
+    'hvac',
+    'safety_security',
+    'hostel',
+    'academic_infra',
+    'other'
+  );
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.complaint_priority AS ENUM ('low', 'medium', 'high', 'critical');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.complaint_status AS ENUM (
+    'submitted',
+    'under_review',
+    'assigned',
+    'accepted',
+    'in_progress',
+    'resolved',
+    'verified',
+    'closed',
+    'rejected',
+    'reopened'
+  );
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.complaint_image_type AS ENUM ('reporter_evidence', 'resolution_proof');
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.assignment_status AS ENUM (
+    'pending',
+    'accepted',
+    'rejected',
+    'reassigned',
+    'completed'
+  );
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  CREATE TYPE public.notification_type AS ENUM (
+    'complaint_created',
+    'status_changed',
+    'assigned',
+    'assignment_accepted',
+    'assignment_rejected',
+    'comment_added',
+    'announcement',
+    'sla_warning',
+    'feedback_received',
+    'account_approved'
+  );
+EXCEPTION
+  WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE SEQUENCE IF NOT EXISTS public.complaint_ticket_seq
+  START WITH 1
+  INCREMENT BY 1
+  NO MINVALUE
+  NO MAXVALUE
+  CACHE 1;
+-- <<< END 0001_enums_and_extensions.sql
+
+-- >>> BEGIN 0002_core_tables.sql
+-- ============================================================================
+-- 0002_core_tables.sql
+-- Core domain tables, primary keys, foreign keys, CHECK and UNIQUE constraints
+-- ============================================================================
+
+-- 1. Departments
+CREATE TABLE IF NOT EXISTS public.departments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code text NOT NULL UNIQUE CHECK (char_length(trim(code)) >= 2 AND char_length(code) <= 20),
+  name text NOT NULL UNIQUE CHECK (char_length(trim(name)) >= 2 AND char_length(name) <= 120),
+  description text,
+  contact_email text CHECK (contact_email IS NULL OR position('@' in contact_email) > 1),
+  is_active boolean NOT NULL DEFAULT true,
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 2. Complaint Categories (metadata + SLA defaults linked to complaint_category enum)
+CREATE TABLE IF NOT EXISTS public.complaint_categories (
+  slug public.complaint_category PRIMARY KEY,
+  label text NOT NULL UNIQUE,
+  description text,
+  default_department_id uuid REFERENCES public.departments(id) ON DELETE SET NULL,
+  default_sla_hours integer NOT NULL DEFAULT 48 CHECK (default_sla_hours >= 1 AND default_sla_hours <= 720),
+  is_active boolean NOT NULL DEFAULT true,
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 3. Profiles (1:1 with auth.users)
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  email text NOT NULL UNIQUE,
+  role public.user_role NOT NULL DEFAULT 'student',
+  requested_role public.user_role NOT NULL DEFAULT 'student' CHECK (requested_role IN ('student', 'faculty')),
+  approval_status public.approval_status NOT NULL DEFAULT 'approved',
+  department_id uuid REFERENCES public.departments(id) ON DELETE SET NULL,
+  full_name text NOT NULL CHECK (char_length(trim(full_name)) >= 2 AND char_length(full_name) <= 120),
+  roll_or_employee_id text UNIQUE,
+  phone text CHECK (phone IS NULL OR char_length(trim(phone)) BETWEEN 7 AND 20),
+  avatar_url text,
+  is_active boolean NOT NULL DEFAULT true,
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 4. Campus Locations
+CREATE TABLE IF NOT EXISTS public.locations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code text NOT NULL UNIQUE CHECK (char_length(trim(code)) >= 2 AND char_length(code) <= 40),
+  name text NOT NULL CHECK (char_length(trim(name)) >= 2 AND char_length(name) <= 160),
+  building text NOT NULL CHECK (char_length(trim(building)) >= 1 AND char_length(building) <= 100),
+  floor text NOT NULL CHECK (char_length(trim(floor)) >= 1 AND char_length(floor) <= 40),
+  room text NOT NULL CHECK (char_length(trim(room)) >= 1 AND char_length(room) <= 60),
+  type public.location_type NOT NULL,
+  department_id uuid REFERENCES public.departments(id) ON DELETE SET NULL,
+  description text,
+  is_active boolean NOT NULL DEFAULT true,
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT uq_locations_building_floor_room UNIQUE (building, floor, room)
+);
+
+-- 5. QR Codes (linked to locations)
+CREATE TABLE IF NOT EXISTS public.qr_codes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  token text NOT NULL UNIQUE CHECK (char_length(trim(token)) >= 8 AND char_length(token) <= 128),
+  location_id uuid NOT NULL REFERENCES public.locations(id) ON DELETE CASCADE,
+  active boolean NOT NULL DEFAULT true,
+  scan_count integer NOT NULL DEFAULT 0 CHECK (scan_count >= 0),
+  created_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 6. Complaints
+CREATE TABLE IF NOT EXISTS public.complaints (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  ticket_id text NOT NULL UNIQUE,
+  title text NOT NULL CHECK (char_length(trim(title)) >= 5 AND char_length(title) <= 200),
+  description text NOT NULL CHECK (char_length(trim(description)) >= 10 AND char_length(description) <= 5000),
+  category public.complaint_category NOT NULL,
+  priority public.complaint_priority NOT NULL DEFAULT 'medium',
+  status public.complaint_status NOT NULL DEFAULT 'submitted',
+  location_id uuid NOT NULL REFERENCES public.locations(id) ON DELETE RESTRICT,
+  reporter_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  department_id uuid REFERENCES public.departments(id) ON DELETE SET NULL,
+  ai_suggested_category public.complaint_category,
+  ai_suggested_priority public.complaint_priority,
+  duplicate_of uuid REFERENCES public.complaints(id) ON DELETE SET NULL,
+  sla_due_at timestamptz,
+  resolved_at timestamptz,
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_complaints_not_self_duplicate CHECK (duplicate_of IS NULL OR duplicate_of <> id),
+  CONSTRAINT chk_complaints_resolved_after_created CHECK (resolved_at IS NULL OR resolved_at >= created_at)
+);
+
+-- 7. Complaint Images (reporter evidence vs resolution proof)
+CREATE TABLE IF NOT EXISTS public.complaint_images (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  complaint_id uuid NOT NULL REFERENCES public.complaints(id) ON DELETE CASCADE,
+  uploaded_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  image_type public.complaint_image_type NOT NULL,
+  storage_bucket text NOT NULL CHECK (storage_bucket IN ('complaint-evidence', 'resolution-proof')),
+  storage_path text NOT NULL UNIQUE,
+  mime_type text NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/webp')),
+  file_size_bytes integer NOT NULL CHECK (file_size_bytes > 0 AND file_size_bytes <= 5242880),
+  caption text CHECK (caption IS NULL OR char_length(caption) <= 300),
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_complaint_images_bucket_matches_type CHECK (
+    (image_type = 'reporter_evidence' AND storage_bucket = 'complaint-evidence') OR
+    (image_type = 'resolution_proof' AND storage_bucket = 'resolution-proof')
+  )
+);
+
+-- 8. Staff Assignments
+CREATE TABLE IF NOT EXISTS public.assignments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  complaint_id uuid NOT NULL REFERENCES public.complaints(id) ON DELETE CASCADE,
+  staff_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  assigned_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  status public.assignment_status NOT NULL DEFAULT 'pending',
+  rejection_reason text,
+  is_active boolean NOT NULL DEFAULT true,
+  assigned_at timestamptz NOT NULL DEFAULT now(),
+  accepted_at timestamptz,
+  rejected_at timestamptz,
+  completed_at timestamptz,
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_assignments_rejection_reason CHECK (
+    status <> 'rejected' OR (rejection_reason IS NOT NULL AND char_length(trim(rejection_reason)) >= 5)
+  )
+);
+
+-- 9. Status History (append-only)
+CREATE TABLE IF NOT EXISTS public.status_history (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  complaint_id uuid NOT NULL REFERENCES public.complaints(id) ON DELETE CASCADE,
+  from_status public.complaint_status,
+  to_status public.complaint_status NOT NULL,
+  changed_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  note text CHECK (note IS NULL OR char_length(note) <= 1000),
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 10. Comments
+CREATE TABLE IF NOT EXISTS public.comments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  complaint_id uuid NOT NULL REFERENCES public.complaints(id) ON DELETE CASCADE,
+  author_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  body text NOT NULL CHECK (char_length(trim(body)) >= 1 AND char_length(body) <= 3000),
+  is_internal boolean NOT NULL DEFAULT false,
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 11. Announcements
+CREATE TABLE IF NOT EXISTS public.announcements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL CHECK (char_length(trim(title)) >= 3 AND char_length(title) <= 200),
+  body text NOT NULL CHECK (char_length(trim(body)) >= 5 AND char_length(body) <= 5000),
+  department_id uuid REFERENCES public.departments(id) ON DELETE SET NULL,
+  target_role public.user_role,
+  created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  is_pinned boolean NOT NULL DEFAULT false,
+  is_active boolean NOT NULL DEFAULT true,
+  expires_at timestamptz,
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 12. Notifications
+CREATE TABLE IF NOT EXISTS public.notifications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  type public.notification_type NOT NULL,
+  title text NOT NULL CHECK (char_length(trim(title)) >= 1 AND char_length(title) <= 200),
+  message text NOT NULL CHECK (char_length(trim(message)) >= 1 AND char_length(message) <= 1000),
+  complaint_id uuid REFERENCES public.complaints(id) ON DELETE CASCADE,
+  link text,
+  is_read boolean NOT NULL DEFAULT false,
+  read_at timestamptz,
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 13. Feedback (one rating per complaint)
+CREATE TABLE IF NOT EXISTS public.feedback (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  complaint_id uuid NOT NULL UNIQUE REFERENCES public.complaints(id) ON DELETE CASCADE,
+  submitted_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  rating smallint NOT NULL CHECK (rating >= 1 AND rating <= 5),
+  comment text CHECK (comment IS NULL OR char_length(comment) <= 2000),
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 14. Audit Logs (append-only)
+CREATE TABLE IF NOT EXISTS public.audit_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  action text NOT NULL CHECK (char_length(trim(action)) >= 2 AND char_length(action) <= 100),
+  entity_type text NOT NULL CHECK (char_length(trim(entity_type)) >= 2 AND char_length(entity_type) <= 60),
+  entity_id uuid,
+  old_data jsonb,
+  new_data jsonb,
+  ip_address text,
+  user_agent text,
+  is_seed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+-- <<< END 0002_core_tables.sql
+
+-- >>> BEGIN 0003_indexes.sql
+-- ============================================================================
+-- 0003_indexes.sql
+-- Indexes on every foreign key and high-frequency query filters
+-- ============================================================================
+
+-- complaint_categories
+CREATE INDEX IF NOT EXISTS idx_complaint_categories_default_dept
+  ON public.complaint_categories(default_department_id);
+
+-- profiles
+CREATE INDEX IF NOT EXISTS idx_profiles_department_id ON public.profiles(department_id);
+CREATE INDEX IF NOT EXISTS idx_profiles_role ON public.profiles(role);
+CREATE INDEX IF NOT EXISTS idx_profiles_approval_status ON public.profiles(approval_status);
+CREATE INDEX IF NOT EXISTS idx_profiles_active_role ON public.profiles(role, is_active);
+
+-- locations
+CREATE INDEX IF NOT EXISTS idx_locations_department_id ON public.locations(department_id);
+CREATE INDEX IF NOT EXISTS idx_locations_building ON public.locations(building);
+CREATE INDEX IF NOT EXISTS idx_locations_type ON public.locations(type);
+
+-- qr_codes
+CREATE INDEX IF NOT EXISTS idx_qr_codes_location_id ON public.qr_codes(location_id);
+CREATE INDEX IF NOT EXISTS idx_qr_codes_created_by ON public.qr_codes(created_by);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_qr_codes_active_location
+  ON public.qr_codes(location_id)
+  WHERE active = true;
+
+-- complaints (all FKs + common filters)
+CREATE INDEX IF NOT EXISTS idx_complaints_location_id ON public.complaints(location_id);
+CREATE INDEX IF NOT EXISTS idx_complaints_reporter_id ON public.complaints(reporter_id);
+CREATE INDEX IF NOT EXISTS idx_complaints_department_id ON public.complaints(department_id);
+CREATE INDEX IF NOT EXISTS idx_complaints_duplicate_of ON public.complaints(duplicate_of);
+CREATE INDEX IF NOT EXISTS idx_complaints_status ON public.complaints(status);
+CREATE INDEX IF NOT EXISTS idx_complaints_priority ON public.complaints(priority);
+CREATE INDEX IF NOT EXISTS idx_complaints_category ON public.complaints(category);
+CREATE INDEX IF NOT EXISTS idx_complaints_created_at ON public.complaints(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_complaints_sla_due_at ON public.complaints(sla_due_at);
+CREATE INDEX IF NOT EXISTS idx_complaints_status_priority_created
+  ON public.complaints(status, priority, created_at DESC);
+
+-- complaint_images
+CREATE INDEX IF NOT EXISTS idx_complaint_images_complaint_id ON public.complaint_images(complaint_id);
+CREATE INDEX IF NOT EXISTS idx_complaint_images_uploaded_by ON public.complaint_images(uploaded_by);
+CREATE INDEX IF NOT EXISTS idx_complaint_images_type ON public.complaint_images(complaint_id, image_type);
+
+-- assignments
+CREATE INDEX IF NOT EXISTS idx_assignments_complaint_id ON public.assignments(complaint_id);
+CREATE INDEX IF NOT EXISTS idx_assignments_staff_id ON public.assignments(staff_id);
+CREATE INDEX IF NOT EXISTS idx_assignments_assigned_by ON public.assignments(assigned_by);
+CREATE INDEX IF NOT EXISTS idx_assignments_staff_active ON public.assignments(staff_id, is_active, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_assignments_active_complaint
+  ON public.assignments(complaint_id)
+  WHERE is_active = true;
+
+-- status_history
+CREATE INDEX IF NOT EXISTS idx_status_history_complaint_id ON public.status_history(complaint_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_status_history_changed_by ON public.status_history(changed_by);
+
+-- comments
+CREATE INDEX IF NOT EXISTS idx_comments_complaint_id ON public.comments(complaint_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_comments_author_id ON public.comments(author_id);
+
+-- announcements
+CREATE INDEX IF NOT EXISTS idx_announcements_department_id ON public.announcements(department_id);
+CREATE INDEX IF NOT EXISTS idx_announcements_created_by ON public.announcements(created_by);
+CREATE INDEX IF NOT EXISTS idx_announcements_active_created
+  ON public.announcements(is_active, is_pinned DESC, created_at DESC);
+
+-- notifications
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON public.notifications(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_complaint_id ON public.notifications(complaint_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
+  ON public.notifications(user_id, created_at DESC)
+  WHERE is_read = false;
+
+-- feedback
+CREATE INDEX IF NOT EXISTS idx_feedback_submitted_by ON public.feedback(submitted_by);
+CREATE INDEX IF NOT EXISTS idx_feedback_rating ON public.feedback(rating);
+
+-- audit_logs
+CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_id ON public.audit_logs(actor_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON public.audit_logs(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON public.audit_logs(created_at DESC);
+-- <<< END 0003_indexes.sql
+
+-- >>> BEGIN 0004_functions_and_triggers.sql
+-- ============================================================================
+-- 0004_functions_and_triggers.sql
+-- Helper functions (SECURITY DEFINER), updated_at, ticket_id, profile creation,
+-- privilege escalation guard, status_history, notifications, and immutability
+-- ============================================================================
+
+-- 1. Generic updated_at trigger function
+CREATE OR REPLACE FUNCTION public.set_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at = now();
+  RETURN NEW;
+END;
+$$;
+
+-- Apply updated_at triggers to all mutable tables
+DO $$
+DECLARE
+  tbl text;
+BEGIN
+  FOREACH tbl IN ARRAY ARRAY[
+    'departments',
+    'complaint_categories',
+    'profiles',
+    'locations',
+    'qr_codes',
+    'complaints',
+    'assignments',
+    'comments',
+    'announcements',
+    'feedback'
+  ]
+  LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_set_updated_at ON public.%I;', tbl);
+    EXECUTE format(
+      'CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();',
+      tbl
+    );
+  END LOOP;
+END $$;
+
+-- 2. Security helper functions for RLS (SECURITY DEFINER avoids recursive RLS on profiles)
+CREATE OR REPLACE FUNCTION public.current_user_role()
+RETURNS public.user_role
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT p.role
+  FROM public.profiles p
+  WHERE p.id = auth.uid()
+    AND p.is_active = true
+  LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.current_user_approval_status()
+RETURNS public.approval_status
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT p.approval_status
+  FROM public.profiles p
+  WHERE p.id = auth.uid()
+    AND p.is_active = true
+  LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.current_user_department_id()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT p.department_id
+  FROM public.profiles p
+  WHERE p.id = auth.uid()
+    AND p.is_active = true
+  LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(public.current_user_role() = 'admin', false);
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_approved_faculty()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(
+    public.current_user_role() = 'faculty'
+    AND public.current_user_approval_status() = 'approved',
+    false
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_staff()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(public.current_user_role() = 'staff', false);
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_staff_assigned_to_complaint(p_complaint_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.assignments a
+    WHERE a.complaint_id = p_complaint_id
+      AND a.staff_id = auth.uid()
+      AND a.is_active = true
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.can_access_complaint(p_complaint_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_role public.user_role;
+  v_approval public.approval_status;
+  v_dept uuid;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN false;
+  END IF;
+
+  SELECT p.role, p.approval_status, p.department_id
+    INTO v_role, v_approval, v_dept
+  FROM public.profiles p
+  WHERE p.id = auth.uid()
+    AND p.is_active = true;
+
+  IF v_role IS NULL THEN
+    RETURN false;
+  END IF;
+
+  IF v_role = 'admin' THEN
+    RETURN true;
+  END IF;
+
+  IF v_role = 'staff' THEN
+    RETURN public.is_staff_assigned_to_complaint(p_complaint_id);
+  END IF;
+
+  IF v_role = 'faculty' AND v_approval = 'approved' THEN
+    RETURN EXISTS (
+      SELECT 1
+      FROM public.complaints c
+      WHERE c.id = p_complaint_id
+        AND (
+          c.reporter_id = auth.uid()
+          OR (v_dept IS NOT NULL AND c.department_id = v_dept)
+        )
+    );
+  END IF;
+
+  IF v_role = 'student' AND v_approval = 'approved' THEN
+    RETURN EXISTS (
+      SELECT 1
+      FROM public.complaints c
+      WHERE c.id = p_complaint_id
+        AND c.reporter_id = auth.uid()
+    );
+  END IF;
+
+  RETURN false;
+END;
+$$;
+
+-- 3. Auto-create profile on auth.users signup (role ALWAYS defaults to 'student')
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_full_name text;
+  v_requested_role_raw text;
+  v_requested_role public.user_role := 'student';
+  v_approval public.approval_status := 'approved';
+  v_dept_id uuid := NULL;
+  v_roll_or_emp text := NULL;
+  v_phone text := NULL;
+  v_is_seed boolean := false;
+BEGIN
+  v_full_name := NULLIF(trim(COALESCE(NEW.raw_user_meta_data->>'full_name', '')), '');
+  IF v_full_name IS NULL OR char_length(v_full_name) < 2 THEN
+    v_full_name := split_part(COALESCE(NEW.email, 'Campus User'), '@', 1);
+    IF char_length(v_full_name) < 2 THEN
+      v_full_name := 'Campus User';
+    END IF;
+  END IF;
+
+  -- Only 'student' or 'faculty' may be requested via public signup.
+  -- Actual role ALWAYS starts as 'student'; only an admin can elevate role.
+  v_requested_role_raw := lower(COALESCE(NEW.raw_user_meta_data->>'requested_role', 'student'));
+  IF v_requested_role_raw = 'faculty' THEN
+    v_requested_role := 'faculty';
+    v_approval := 'pending';
+  ELSE
+    v_requested_role := 'student';
+    v_approval := 'approved';
+  END IF;
+
+  IF NULLIF(trim(COALESCE(NEW.raw_user_meta_data->>'department_id', '')), '') IS NOT NULL THEN
+    BEGIN
+      v_dept_id := (NEW.raw_user_meta_data->>'department_id')::uuid;
+      IF NOT EXISTS (SELECT 1 FROM public.departments WHERE id = v_dept_id) THEN
+        v_dept_id := NULL;
+      END IF;
+    EXCEPTION WHEN invalid_text_representation THEN
+      v_dept_id := NULL;
+    END;
+  END IF;
+
+  v_roll_or_emp := NULLIF(trim(COALESCE(NEW.raw_user_meta_data->>'roll_or_employee_id', '')), '');
+  v_phone := NULLIF(trim(COALESCE(NEW.raw_user_meta_data->>'phone', '')), '');
+  IF v_phone IS NOT NULL AND (char_length(v_phone) < 7 OR char_length(v_phone) > 20) THEN
+    v_phone := NULL;
+  END IF;
+
+  IF lower(COALESCE(NEW.raw_user_meta_data->>'is_seed', 'false')) = 'true' THEN
+    v_is_seed := true;
+  END IF;
+
+  INSERT INTO public.profiles (
+    id,
+    email,
+    role,
+    requested_role,
+    approval_status,
+    department_id,
+    full_name,
+    roll_or_employee_id,
+    phone,
+    is_active,
+    is_seed
+  ) VALUES (
+    NEW.id,
+    COALESCE(NEW.email, NEW.id::text || '@campusflow.local'),
+    'student',
+    v_requested_role,
+    v_approval,
+    v_dept_id,
+    v_full_name,
+    v_roll_or_emp,
+    v_phone,
+    true,
+    v_is_seed
+  )
+  ON CONFLICT (id) DO NOTHING;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_new_user();
+
+-- 4. Privilege escalation prevention on profiles
+CREATE OR REPLACE FUNCTION public.prevent_profile_privilege_escalation()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  -- Allow service_role / postgres superuser migrations (auth.uid() IS NULL) and active admins
+  IF auth.uid() IS NOT NULL AND NOT public.is_admin() THEN
+    IF NEW.role IS DISTINCT FROM OLD.role
+       OR NEW.requested_role IS DISTINCT FROM OLD.requested_role
+       OR NEW.approval_status IS DISTINCT FROM OLD.approval_status
+       OR NEW.is_active IS DISTINCT FROM OLD.is_active
+       OR NEW.email IS DISTINCT FROM OLD.email
+       OR NEW.is_seed IS DISTINCT FROM OLD.is_seed
+    THEN
+      RAISE EXCEPTION 'Only administrators can modify role, requested_role, approval_status, email, or active status.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_prevent_profile_privilege_escalation ON public.profiles;
+CREATE TRIGGER trg_prevent_profile_privilege_escalation
+  BEFORE UPDATE ON public.profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.prevent_profile_privilege_escalation();
+
+-- 5. Complaint BEFORE INSERT: generate CF-YYYY-NNNNNN ticket_id, default department & SLA
+CREATE OR REPLACE FUNCTION public.complaints_before_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_seq bigint;
+  v_year text;
+  v_sla_hours integer := 48;
+  v_default_dept uuid;
+  v_multiplier numeric := 1.0;
+BEGIN
+  IF NEW.ticket_id IS NULL OR trim(NEW.ticket_id) = '' THEN
+    v_seq := nextval('public.complaint_ticket_seq');
+    v_year := to_char(COALESCE(NEW.created_at, now()) AT TIME ZONE 'UTC', 'YYYY');
+    NEW.ticket_id := format('CF-%s-%s', v_year, lpad(v_seq::text, 6, '0'));
+  END IF;
+
+  SELECT cc.default_sla_hours, cc.default_department_id
+    INTO v_sla_hours, v_default_dept
+  FROM public.complaint_categories cc
+  WHERE cc.slug = NEW.category;
+
+  IF NEW.department_id IS NULL THEN
+    -- Prefer location's department if set, else category's default department
+    SELECT COALESCE(l.department_id, v_default_dept)
+      INTO NEW.department_id
+    FROM public.locations l
+    WHERE l.id = NEW.location_id;
+  END IF;
+
+  IF NEW.sla_due_at IS NULL THEN
+    v_multiplier := CASE NEW.priority
+      WHEN 'critical' THEN 0.25
+      WHEN 'high' THEN 0.5
+      WHEN 'medium' THEN 1.0
+      WHEN 'low' THEN 1.5
+      ELSE 1.0
+    END;
+    NEW.sla_due_at := COALESCE(NEW.created_at, now())
+      + make_interval(hours => GREATEST(2, round(COALESCE(v_sla_hours, 48) * v_multiplier)::integer));
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_complaints_before_insert ON public.complaints;
+CREATE TRIGGER trg_complaints_before_insert
+  BEFORE INSERT ON public.complaints
+  FOR EACH ROW
+  EXECUTE FUNCTION public.complaints_before_insert();
+
+-- 6. Complaint BEFORE UPDATE: maintain resolved_at & prevent non-admin field tampering
+CREATE OR REPLACE FUNCTION public.complaints_before_update()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    IF NEW.status = 'resolved' AND NEW.resolved_at IS NULL THEN
+      NEW.resolved_at := now();
+    ELSIF NEW.status = 'reopened' THEN
+      NEW.resolved_at := NULL;
+    END IF;
+  END IF;
+
+  -- Ticket ID and reporter_id are immutable
+  IF NEW.ticket_id IS DISTINCT FROM OLD.ticket_id THEN
+    RAISE EXCEPTION 'ticket_id cannot be modified.' USING ERRCODE = '42501';
+  END IF;
+  IF auth.uid() IS NOT NULL AND NOT public.is_admin() AND NEW.reporter_id IS DISTINCT FROM OLD.reporter_id THEN
+    RAISE EXCEPTION 'reporter_id cannot be modified.' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_complaints_before_update ON public.complaints;
+CREATE TRIGGER trg_complaints_before_update
+  BEFORE UPDATE ON public.complaints
+  FOR EACH ROW
+  EXECUTE FUNCTION public.complaints_before_update();
+
+-- 7. Complaint AFTER INSERT: append initial status_history & notify reporter
+CREATE OR REPLACE FUNCTION public.complaints_after_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO public.status_history (
+    complaint_id,
+    from_status,
+    to_status,
+    changed_by,
+    note,
+    is_seed,
+    created_at
+  ) VALUES (
+    NEW.id,
+    NULL,
+    NEW.status,
+    COALESCE(auth.uid(), NEW.reporter_id),
+    'Complaint submitted',
+    NEW.is_seed,
+    NEW.created_at
+  );
+
+  INSERT INTO public.notifications (
+    user_id,
+    type,
+    title,
+    message,
+    complaint_id,
+    link,
+    is_seed,
+    created_at
+  ) VALUES (
+    NEW.reporter_id,
+    'complaint_created',
+    format('Ticket %s submitted', NEW.ticket_id),
+    format('Your complaint "%s" has been logged and queued for review.', left(NEW.title, 120)),
+    NEW.id,
+    format('/complaints/%s', NEW.id),
+    NEW.is_seed,
+    NEW.created_at
+  );
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_complaints_after_insert ON public.complaints;
+CREATE TRIGGER trg_complaints_after_insert
+  AFTER INSERT ON public.complaints
+  FOR EACH ROW
+  EXECUTE FUNCTION public.complaints_after_insert();
+
+-- 8. Complaint AFTER UPDATE OF status: append status_history & notify stakeholders
+CREATE OR REPLACE FUNCTION public.complaints_after_status_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor uuid;
+  v_active_staff uuid;
+BEGIN
+  IF NEW.status IS NOT DISTINCT FROM OLD.status THEN
+    RETURN NEW;
+  END IF;
+
+  v_actor := auth.uid();
+
+  INSERT INTO public.status_history (
+    complaint_id,
+    from_status,
+    to_status,
+    changed_by,
+    note,
+    is_seed
+  ) VALUES (
+    NEW.id,
+    OLD.status,
+    NEW.status,
+    v_actor,
+    format('Status changed from %s to %s', OLD.status, NEW.status),
+    NEW.is_seed
+  );
+
+  -- Notify reporter (unless reporter made the change)
+  IF v_actor IS NULL OR v_actor <> NEW.reporter_id THEN
+    INSERT INTO public.notifications (
+      user_id,
+      type,
+      title,
+      message,
+      complaint_id,
+      link,
+      is_seed
+    ) VALUES (
+      NEW.reporter_id,
+      'status_changed',
+      format('%s status: %s', NEW.ticket_id, replace(NEW.status::text, '_', ' ')),
+      format('Complaint "%s" moved from %s to %s.', left(NEW.title, 100), OLD.status, NEW.status),
+      NEW.id,
+      format('/complaints/%s', NEW.id),
+      NEW.is_seed
+    );
+  END IF;
+
+  -- Notify active assigned staff if someone else changed status (e.g., reopened/verified)
+  SELECT a.staff_id INTO v_active_staff
+  FROM public.assignments a
+  WHERE a.complaint_id = NEW.id AND a.is_active = true
+  LIMIT 1;
+
+  IF v_active_staff IS NOT NULL AND (v_actor IS NULL OR v_actor <> v_active_staff) THEN
+    INSERT INTO public.notifications (
+      user_id,
+      type,
+      title,
+      message,
+      complaint_id,
+      link,
+      is_seed
+    ) VALUES (
+      v_active_staff,
+      'status_changed',
+      format('%s updated to %s', NEW.ticket_id, replace(NEW.status::text, '_', ' ')),
+      format('Assigned complaint "%s" is now %s.', left(NEW.title, 100), NEW.status),
+      NEW.id,
+      format('/staff/complaints/%s', NEW.id),
+      NEW.is_seed
+    );
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_complaints_status_history ON public.complaints;
+CREATE TRIGGER trg_complaints_status_history
+  AFTER UPDATE OF status ON public.complaints
+  FOR EACH ROW
+  EXECUTE FUNCTION public.complaints_after_status_change();
+
+-- 9. Assignments notification trigger
+CREATE OR REPLACE FUNCTION public.assignments_notify()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_ticket_id text;
+  v_title text;
+BEGIN
+  SELECT c.ticket_id, c.title INTO v_ticket_id, v_title
+  FROM public.complaints c
+  WHERE c.id = NEW.complaint_id;
+
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.notifications (
+      user_id,
+      type,
+      title,
+      message,
+      complaint_id,
+      link,
+      is_seed,
+      created_at
+    ) VALUES (
+      NEW.staff_id,
+      'assigned',
+      format('New assignment: %s', COALESCE(v_ticket_id, 'Complaint')),
+      format('You have been assigned "%s". Please review and accept.', left(COALESCE(v_title, ''), 120)),
+      NEW.complaint_id,
+      format('/staff/complaints/%s', NEW.complaint_id),
+      NEW.is_seed,
+      NEW.assigned_at
+    );
+  ELSIF TG_OP = 'UPDATE' AND NEW.status IS DISTINCT FROM OLD.status THEN
+    IF NEW.status = 'accepted' THEN
+      INSERT INTO public.notifications (user_id, type, title, message, complaint_id, link, is_seed)
+      VALUES (
+        NEW.assigned_by,
+        'assignment_accepted',
+        format('%s accepted by staff', COALESCE(v_ticket_id, 'Complaint')),
+        format('Assigned staff accepted "%s".', left(COALESCE(v_title, ''), 120)),
+        NEW.complaint_id,
+        format('/admin/complaints/%s', NEW.complaint_id),
+        NEW.is_seed
+      );
+    ELSIF NEW.status = 'rejected' THEN
+      INSERT INTO public.notifications (user_id, type, title, message, complaint_id, link, is_seed)
+      VALUES (
+        NEW.assigned_by,
+        'assignment_rejected',
+        format('%s rejected by staff', COALESCE(v_ticket_id, 'Complaint')),
+        format('Assignment rejected: %s', left(COALESCE(NEW.rejection_reason, 'No reason'), 160)),
+        NEW.complaint_id,
+        format('/admin/complaints/%s', NEW.complaint_id),
+        NEW.is_seed
+      );
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_assignments_notify ON public.assignments;
+CREATE TRIGGER trg_assignments_notify
+  AFTER INSERT OR UPDATE OF status ON public.assignments
+  FOR EACH ROW
+  EXECUTE FUNCTION public.assignments_notify();
+
+-- 10. Comments notification trigger
+CREATE OR REPLACE FUNCTION public.comments_notify()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_ticket_id text;
+  v_reporter_id uuid;
+  v_active_staff uuid;
+BEGIN
+  SELECT c.ticket_id, c.reporter_id
+    INTO v_ticket_id, v_reporter_id
+  FROM public.complaints c
+  WHERE c.id = NEW.complaint_id;
+
+  -- Notify reporter for public comments authored by others
+  IF NOT NEW.is_internal AND v_reporter_id IS NOT NULL AND v_reporter_id <> NEW.author_id THEN
+    INSERT INTO public.notifications (user_id, type, title, message, complaint_id, link, is_seed, created_at)
+    VALUES (
+      v_reporter_id,
+      'comment_added',
+      format('New comment on %s', COALESCE(v_ticket_id, 'your complaint')),
+      left(NEW.body, 160),
+      NEW.complaint_id,
+      format('/complaints/%s', NEW.complaint_id),
+      NEW.is_seed,
+      NEW.created_at
+    );
+  END IF;
+
+  -- Notify active assignee if authored by someone else
+  SELECT a.staff_id INTO v_active_staff
+  FROM public.assignments a
+  WHERE a.complaint_id = NEW.complaint_id AND a.is_active = true
+  LIMIT 1;
+
+  IF v_active_staff IS NOT NULL AND v_active_staff <> NEW.author_id THEN
+    INSERT INTO public.notifications (user_id, type, title, message, complaint_id, link, is_seed, created_at)
+    VALUES (
+      v_active_staff,
+      'comment_added',
+      format('New update on %s', COALESCE(v_ticket_id, 'assigned complaint')),
+      left(NEW.body, 160),
+      NEW.complaint_id,
+      format('/staff/complaints/%s', NEW.complaint_id),
+      NEW.is_seed,
+      NEW.created_at
+    );
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_comments_notify ON public.comments;
+CREATE TRIGGER trg_comments_notify
+  AFTER INSERT ON public.comments
+  FOR EACH ROW
+  EXECUTE FUNCTION public.comments_notify();
+
+-- 11. Append-only immutability triggers for status_history & audit_logs
+CREATE OR REPLACE FUNCTION public.enforce_append_only()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'Table % is append-only; UPDATE and DELETE operations are prohibited.', TG_TABLE_NAME
+    USING ERRCODE = '42501';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_status_history_immutable ON public.status_history;
+CREATE TRIGGER trg_status_history_immutable
+  BEFORE UPDATE OR DELETE ON public.status_history
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_append_only();
+
+DROP TRIGGER IF EXISTS trg_audit_logs_immutable ON public.audit_logs;
+CREATE TRIGGER trg_audit_logs_immutable
+  BEFORE UPDATE OR DELETE ON public.audit_logs
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_append_only();
+-- <<< END 0004_functions_and_triggers.sql
+
+-- >>> BEGIN 0005_rls_policies.sql
+-- ============================================================================
+-- 0005_rls_policies.sql
+-- Row Level Security policies on EVERY application table
+-- ============================================================================
+
+-- Enable RLS on all 14 tables
+ALTER TABLE public.departments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.complaint_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.locations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.qr_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.complaints ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.complaint_images ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.status_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.comments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.announcements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.feedback ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+
+-- ============================================================================
+-- 1. departments
+-- ============================================================================
+DROP POLICY IF EXISTS "departments_select_public_active" ON public.departments;
+CREATE POLICY "departments_select_public_active"
+  ON public.departments FOR SELECT
+  TO anon, authenticated
+  USING (is_active = true OR public.is_admin());
+
+DROP POLICY IF EXISTS "departments_admin_insert" ON public.departments;
+CREATE POLICY "departments_admin_insert"
+  ON public.departments FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "departments_admin_update" ON public.departments;
+CREATE POLICY "departments_admin_update"
+  ON public.departments FOR UPDATE
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "departments_admin_delete" ON public.departments;
+CREATE POLICY "departments_admin_delete"
+  ON public.departments FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
+
+-- ============================================================================
+-- 2. complaint_categories
+-- ============================================================================
+DROP POLICY IF EXISTS "complaint_categories_select_authenticated" ON public.complaint_categories;
+CREATE POLICY "complaint_categories_select_authenticated"
+  ON public.complaint_categories FOR SELECT
+  TO authenticated
+  USING (is_active = true OR public.is_admin());
+
+DROP POLICY IF EXISTS "complaint_categories_admin_insert" ON public.complaint_categories;
+CREATE POLICY "complaint_categories_admin_insert"
+  ON public.complaint_categories FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "complaint_categories_admin_update" ON public.complaint_categories;
+CREATE POLICY "complaint_categories_admin_update"
+  ON public.complaint_categories FOR UPDATE
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "complaint_categories_admin_delete" ON public.complaint_categories;
+CREATE POLICY "complaint_categories_admin_delete"
+  ON public.complaint_categories FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
+
+-- ============================================================================
+-- 3. profiles (strict anti-privilege-escalation)
+-- ============================================================================
+DROP POLICY IF EXISTS "profiles_select_self" ON public.profiles;
+CREATE POLICY "profiles_select_self"
+  ON public.profiles FOR SELECT
+  TO authenticated
+  USING (id = auth.uid());
+
+DROP POLICY IF EXISTS "profiles_select_admin" ON public.profiles;
+CREATE POLICY "profiles_select_admin"
+  ON public.profiles FOR SELECT
+  TO authenticated
+  USING (public.is_admin());
+
+DROP POLICY IF EXISTS "profiles_select_faculty_department" ON public.profiles;
+CREATE POLICY "profiles_select_faculty_department"
+  ON public.profiles FOR SELECT
+  TO authenticated
+  USING (
+    public.is_approved_faculty()
+    AND department_id IS NOT NULL
+    AND department_id = public.current_user_department_id()
+  );
+
+DROP POLICY IF EXISTS "profiles_select_staff_assigned_contacts" ON public.profiles;
+CREATE POLICY "profiles_select_staff_assigned_contacts"
+  ON public.profiles FOR SELECT
+  TO authenticated
+  USING (
+    public.is_staff()
+    AND EXISTS (
+      SELECT 1
+      FROM public.assignments a
+      JOIN public.complaints c ON c.id = a.complaint_id
+      WHERE a.staff_id = auth.uid()
+        AND a.is_active = true
+        AND (c.reporter_id = profiles.id OR a.assigned_by = profiles.id)
+    )
+  );
+
+DROP POLICY IF EXISTS "profiles_insert_admin_only" ON public.profiles;
+CREATE POLICY "profiles_insert_admin_only"
+  ON public.profiles FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "profiles_update_self_non_privileged" ON public.profiles;
+CREATE POLICY "profiles_update_self_non_privileged"
+  ON public.profiles FOR UPDATE
+  TO authenticated
+  USING (id = auth.uid())
+  WITH CHECK (
+    id = auth.uid()
+    AND role = public.current_user_role()
+    AND approval_status = public.current_user_approval_status()
+    AND is_active = true
+  );
+
+DROP POLICY IF EXISTS "profiles_update_admin" ON public.profiles;
+CREATE POLICY "profiles_update_admin"
+  ON public.profiles FOR UPDATE
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "profiles_delete_admin" ON public.profiles;
+CREATE POLICY "profiles_delete_admin"
+  ON public.profiles FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
+
+-- ============================================================================
+-- 4. locations
+-- ============================================================================
+DROP POLICY IF EXISTS "locations_select_authenticated" ON public.locations;
+CREATE POLICY "locations_select_authenticated"
+  ON public.locations FOR SELECT
+  TO authenticated
+  USING (is_active = true OR public.is_admin());
+
+DROP POLICY IF EXISTS "locations_admin_insert" ON public.locations;
+CREATE POLICY "locations_admin_insert"
+  ON public.locations FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "locations_admin_update" ON public.locations;
+CREATE POLICY "locations_admin_update"
+  ON public.locations FOR UPDATE
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "locations_admin_delete" ON public.locations;
+CREATE POLICY "locations_admin_delete"
+  ON public.locations FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
+
+-- ============================================================================
+-- 5. qr_codes
+-- ============================================================================
+DROP POLICY IF EXISTS "qr_codes_select_authenticated" ON public.qr_codes;
+CREATE POLICY "qr_codes_select_authenticated"
+  ON public.qr_codes FOR SELECT
+  TO authenticated
+  USING (active = true OR public.is_admin());
+
+DROP POLICY IF EXISTS "qr_codes_admin_insert" ON public.qr_codes;
+CREATE POLICY "qr_codes_admin_insert"
+  ON public.qr_codes FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "qr_codes_admin_update" ON public.qr_codes;
+CREATE POLICY "qr_codes_admin_update"
+  ON public.qr_codes FOR UPDATE
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "qr_codes_admin_delete" ON public.qr_codes;
+CREATE POLICY "qr_codes_admin_delete"
+  ON public.qr_codes FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
+
+-- ============================================================================
+-- 6. complaints
+-- Students: own only. Faculty: own + department. Staff: assigned only. Admin: all.
+-- ============================================================================
+DROP POLICY IF EXISTS "complaints_select_scoped" ON public.complaints;
+CREATE POLICY "complaints_select_scoped"
+  ON public.complaints FOR SELECT
+  TO authenticated
+  USING (public.can_access_complaint(id));
+
+DROP POLICY IF EXISTS "complaints_insert_reporter" ON public.complaints;
+CREATE POLICY "complaints_insert_reporter"
+  ON public.complaints FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    reporter_id = auth.uid()
+    AND (
+      public.is_admin()
+      OR (
+        public.current_user_role() IN ('student', 'faculty')
+        AND public.current_user_approval_status() = 'approved'
+        AND status = 'submitted'
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "complaints_update_admin" ON public.complaints;
+CREATE POLICY "complaints_update_admin"
+  ON public.complaints FOR UPDATE
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "complaints_update_staff_assigned" ON public.complaints;
+CREATE POLICY "complaints_update_staff_assigned"
+  ON public.complaints FOR UPDATE
+  TO authenticated
+  USING (
+    public.is_staff()
+    AND public.is_staff_assigned_to_complaint(id)
+  )
+  WITH CHECK (
+    public.is_staff()
+    AND public.is_staff_assigned_to_complaint(id)
+    AND status IN ('accepted', 'in_progress', 'resolved')
+  );
+
+DROP POLICY IF EXISTS "complaints_update_reporter" ON public.complaints;
+CREATE POLICY "complaints_update_reporter"
+  ON public.complaints FOR UPDATE
+  TO authenticated
+  USING (
+    reporter_id = auth.uid()
+    AND public.current_user_role() IN ('student', 'faculty')
+    AND public.current_user_approval_status() = 'approved'
+    AND status IN ('submitted', 'resolved')
+  )
+  WITH CHECK (
+    reporter_id = auth.uid()
+    AND status IN ('submitted', 'verified', 'reopened')
+  );
+
+DROP POLICY IF EXISTS "complaints_delete_admin" ON public.complaints;
+CREATE POLICY "complaints_delete_admin"
+  ON public.complaints FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
+
+-- ============================================================================
+-- 7. complaint_images
+-- ============================================================================
+DROP POLICY IF EXISTS "complaint_images_select_scoped" ON public.complaint_images;
+CREATE POLICY "complaint_images_select_scoped"
+  ON public.complaint_images FOR SELECT
+  TO authenticated
+  USING (public.can_access_complaint(complaint_id));
+
+DROP POLICY IF EXISTS "complaint_images_insert_reporter" ON public.complaint_images;
+CREATE POLICY "complaint_images_insert_reporter"
+  ON public.complaint_images FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    uploaded_by = auth.uid()
+    AND image_type = 'reporter_evidence'
+    AND storage_bucket = 'complaint-evidence'
+    AND EXISTS (
+      SELECT 1
+      FROM public.complaints c
+      WHERE c.id = complaint_id
+        AND c.reporter_id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS "complaint_images_insert_staff_resolution" ON public.complaint_images;
+CREATE POLICY "complaint_images_insert_staff_resolution"
+  ON public.complaint_images FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    uploaded_by = auth.uid()
+    AND image_type = 'resolution_proof'
+    AND storage_bucket = 'resolution-proof'
+    AND public.is_staff()
+    AND public.is_staff_assigned_to_complaint(complaint_id)
+  );
+
+DROP POLICY IF EXISTS "complaint_images_insert_admin" ON public.complaint_images;
+CREATE POLICY "complaint_images_insert_admin"
+  ON public.complaint_images FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "complaint_images_update_admin" ON public.complaint_images;
+CREATE POLICY "complaint_images_update_admin"
+  ON public.complaint_images FOR UPDATE
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "complaint_images_delete_owner_or_admin" ON public.complaint_images;
+CREATE POLICY "complaint_images_delete_owner_or_admin"
+  ON public.complaint_images FOR DELETE
+  TO authenticated
+  USING (
+    public.is_admin()
+    OR (
+      uploaded_by = auth.uid()
+      AND EXISTS (
+        SELECT 1
+        FROM public.complaints c
+        WHERE c.id = complaint_id
+          AND c.status = 'submitted'
+      )
+    )
+  );
+
+-- ============================================================================
+-- 8. assignments
+-- ============================================================================
+DROP POLICY IF EXISTS "assignments_select_scoped" ON public.assignments;
+CREATE POLICY "assignments_select_scoped"
+  ON public.assignments FOR SELECT
+  TO authenticated
+  USING (
+    public.is_admin()
+    OR staff_id = auth.uid()
+    OR public.can_access_complaint(complaint_id)
+  );
+
+DROP POLICY IF EXISTS "assignments_insert_admin" ON public.assignments;
+CREATE POLICY "assignments_insert_admin"
+  ON public.assignments FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "assignments_update_admin" ON public.assignments;
+CREATE POLICY "assignments_update_admin"
+  ON public.assignments FOR UPDATE
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "assignments_update_staff_self" ON public.assignments;
+CREATE POLICY "assignments_update_staff_self"
+  ON public.assignments FOR UPDATE
+  TO authenticated
+  USING (
+    public.is_staff()
+    AND staff_id = auth.uid()
+    AND is_active = true
+  )
+  WITH CHECK (
+    public.is_staff()
+    AND staff_id = auth.uid()
+    AND status IN ('accepted', 'rejected', 'completed')
+  );
+
+DROP POLICY IF EXISTS "assignments_delete_admin" ON public.assignments;
+CREATE POLICY "assignments_delete_admin"
+  ON public.assignments FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
+
+-- ============================================================================
+-- 9. status_history (append-only; no UPDATE/DELETE policies)
+-- ============================================================================
+DROP POLICY IF EXISTS "status_history_select_scoped" ON public.status_history;
+CREATE POLICY "status_history_select_scoped"
+  ON public.status_history FOR SELECT
+  TO authenticated
+  USING (public.can_access_complaint(complaint_id));
+
+DROP POLICY IF EXISTS "status_history_insert_admin" ON public.status_history;
+CREATE POLICY "status_history_insert_admin"
+  ON public.status_history FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+
+-- ============================================================================
+-- 10. comments
+-- ============================================================================
+DROP POLICY IF EXISTS "comments_select_scoped" ON public.comments;
+CREATE POLICY "comments_select_scoped"
+  ON public.comments FOR SELECT
+  TO authenticated
+  USING (
+    public.can_access_complaint(complaint_id)
+    AND (
+      is_internal = false
+      OR public.current_user_role() IN ('staff', 'admin')
+    )
+  );
+
+DROP POLICY IF EXISTS "comments_insert_scoped" ON public.comments;
+CREATE POLICY "comments_insert_scoped"
+  ON public.comments FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    author_id = auth.uid()
+    AND public.can_access_complaint(complaint_id)
+    AND (
+      is_internal = false
+      OR public.current_user_role() IN ('staff', 'admin')
+    )
+  );
+
+DROP POLICY IF EXISTS "comments_update_author_or_admin" ON public.comments;
+CREATE POLICY "comments_update_author_or_admin"
+  ON public.comments FOR UPDATE
+  TO authenticated
+  USING (author_id = auth.uid() OR public.is_admin())
+  WITH CHECK (author_id = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS "comments_delete_admin" ON public.comments;
+CREATE POLICY "comments_delete_admin"
+  ON public.comments FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
+
+-- ============================================================================
+-- 11. announcements
+-- ============================================================================
+DROP POLICY IF EXISTS "announcements_select_targeted" ON public.announcements;
+CREATE POLICY "announcements_select_targeted"
+  ON public.announcements FOR SELECT
+  TO authenticated
+  USING (
+    public.is_admin()
+    OR (
+      is_active = true
+      AND (expires_at IS NULL OR expires_at > now())
+      AND (target_role IS NULL OR target_role = public.current_user_role())
+      AND (department_id IS NULL OR department_id = public.current_user_department_id())
+    )
+  );
+
+DROP POLICY IF EXISTS "announcements_admin_insert" ON public.announcements;
+CREATE POLICY "announcements_admin_insert"
+  ON public.announcements FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin() AND created_by = auth.uid());
+
+DROP POLICY IF EXISTS "announcements_admin_update" ON public.announcements;
+CREATE POLICY "announcements_admin_update"
+  ON public.announcements FOR UPDATE
+  TO authenticated
+  USING (public.is_admin())
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "announcements_admin_delete" ON public.announcements;
+CREATE POLICY "announcements_admin_delete"
+  ON public.announcements FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
+
+-- ============================================================================
+-- 12. notifications
+-- ============================================================================
+DROP POLICY IF EXISTS "notifications_select_owner" ON public.notifications;
+CREATE POLICY "notifications_select_owner"
+  ON public.notifications FOR SELECT
+  TO authenticated
+  USING (user_id = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS "notifications_insert_admin" ON public.notifications;
+CREATE POLICY "notifications_insert_admin"
+  ON public.notifications FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "notifications_update_owner" ON public.notifications;
+CREATE POLICY "notifications_update_owner"
+  ON public.notifications FOR UPDATE
+  TO authenticated
+  USING (user_id = auth.uid() OR public.is_admin())
+  WITH CHECK (user_id = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS "notifications_delete_owner" ON public.notifications;
+CREATE POLICY "notifications_delete_owner"
+  ON public.notifications FOR DELETE
+  TO authenticated
+  USING (user_id = auth.uid() OR public.is_admin());
+
+-- ============================================================================
+-- 13. feedback
+-- ============================================================================
+DROP POLICY IF EXISTS "feedback_select_scoped" ON public.feedback;
+CREATE POLICY "feedback_select_scoped"
+  ON public.feedback FOR SELECT
+  TO authenticated
+  USING (public.can_access_complaint(complaint_id));
+
+DROP POLICY IF EXISTS "feedback_insert_reporter" ON public.feedback;
+CREATE POLICY "feedback_insert_reporter"
+  ON public.feedback FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    submitted_by = auth.uid()
+    AND EXISTS (
+      SELECT 1
+      FROM public.complaints c
+      WHERE c.id = complaint_id
+        AND c.reporter_id = auth.uid()
+        AND c.status IN ('resolved', 'verified', 'closed')
+    )
+  );
+
+DROP POLICY IF EXISTS "feedback_update_owner_or_admin" ON public.feedback;
+CREATE POLICY "feedback_update_owner_or_admin"
+  ON public.feedback FOR UPDATE
+  TO authenticated
+  USING (submitted_by = auth.uid() OR public.is_admin())
+  WITH CHECK (submitted_by = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS "feedback_delete_admin" ON public.feedback;
+CREATE POLICY "feedback_delete_admin"
+  ON public.feedback FOR DELETE
+  TO authenticated
+  USING (public.is_admin());
+
+-- ============================================================================
+-- 14. audit_logs (admin read/insert only; append-only)
+-- ============================================================================
+DROP POLICY IF EXISTS "audit_logs_select_admin" ON public.audit_logs;
+CREATE POLICY "audit_logs_select_admin"
+  ON public.audit_logs FOR SELECT
+  TO authenticated
+  USING (public.is_admin());
+
+DROP POLICY IF EXISTS "audit_logs_insert_admin" ON public.audit_logs;
+CREATE POLICY "audit_logs_insert_admin"
+  ON public.audit_logs FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_admin());
+-- <<< END 0005_rls_policies.sql
+
+-- >>> BEGIN 0006_storage_buckets_and_policies.sql
+-- ============================================================================
+-- 0006_storage_buckets_and_policies.sql
+-- Storage buckets (complaint-evidence, resolution-proof, avatars) + RLS
+-- ============================================================================
+
+-- Safe UUID parser helper so storage path checks never throw cast exceptions
+CREATE OR REPLACE FUNCTION public.try_parse_uuid(p_text text)
+RETURNS uuid
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+BEGIN
+  RETURN p_text::uuid;
+EXCEPTION WHEN invalid_text_representation THEN
+  RETURN NULL;
+END;
+$$;
+
+-- Create or update buckets with strict size and MIME limits
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES
+  (
+    'complaint-evidence',
+    'complaint-evidence',
+    false,
+    5242880,
+    ARRAY['image/jpeg', 'image/png', 'image/webp']
+  ),
+  (
+    'resolution-proof',
+    'resolution-proof',
+    false,
+    5242880,
+    ARRAY['image/jpeg', 'image/png', 'image/webp']
+  ),
+  (
+    'avatars',
+    'avatars',
+    true,
+    2097152,
+    ARRAY['image/jpeg', 'image/png', 'image/webp']
+  )
+ON CONFLICT (id) DO UPDATE SET
+  public = EXCLUDED.public,
+  file_size_limit = EXCLUDED.file_size_limit,
+  allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+-- ============================================================================
+-- Bucket 1: complaint-evidence (path: <complaint_id>/<uploader_id>/<filename>)
+-- ============================================================================
+DROP POLICY IF EXISTS "storage_complaint_evidence_select" ON storage.objects;
+CREATE POLICY "storage_complaint_evidence_select"
+  ON storage.objects FOR SELECT
+  TO authenticated
+  USING (
+    bucket_id = 'complaint-evidence'
+    AND (
+      public.is_admin()
+      OR public.can_access_complaint(public.try_parse_uuid((storage.foldername(name))[1]))
+    )
+  );
+
+DROP POLICY IF EXISTS "storage_complaint_evidence_insert" ON storage.objects;
+CREATE POLICY "storage_complaint_evidence_insert"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    bucket_id = 'complaint-evidence'
+    AND (
+      public.is_admin()
+      OR (
+        (storage.foldername(name))[2] = auth.uid()::text
+        AND EXISTS (
+          SELECT 1
+          FROM public.complaints c
+          WHERE c.id = public.try_parse_uuid((storage.foldername(name))[1])
+            AND c.reporter_id = auth.uid()
+        )
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "storage_complaint_evidence_delete" ON storage.objects;
+CREATE POLICY "storage_complaint_evidence_delete"
+  ON storage.objects FOR DELETE
+  TO authenticated
+  USING (
+    bucket_id = 'complaint-evidence'
+    AND (
+      public.is_admin()
+      OR (storage.foldername(name))[2] = auth.uid()::text
+    )
+  );
+
+-- ============================================================================
+-- Bucket 2: resolution-proof (path: <complaint_id>/<staff_id>/<filename>)
+-- ============================================================================
+DROP POLICY IF EXISTS "storage_resolution_proof_select" ON storage.objects;
+CREATE POLICY "storage_resolution_proof_select"
+  ON storage.objects FOR SELECT
+  TO authenticated
+  USING (
+    bucket_id = 'resolution-proof'
+    AND (
+      public.is_admin()
+      OR public.can_access_complaint(public.try_parse_uuid((storage.foldername(name))[1]))
+    )
+  );
+
+DROP POLICY IF EXISTS "storage_resolution_proof_insert" ON storage.objects;
+CREATE POLICY "storage_resolution_proof_insert"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    bucket_id = 'resolution-proof'
+    AND (
+      public.is_admin()
+      OR (
+        public.is_staff()
+        AND (storage.foldername(name))[2] = auth.uid()::text
+        AND public.is_staff_assigned_to_complaint(public.try_parse_uuid((storage.foldername(name))[1]))
+      )
+    )
+  );
+
+DROP POLICY IF EXISTS "storage_resolution_proof_delete" ON storage.objects;
+CREATE POLICY "storage_resolution_proof_delete"
+  ON storage.objects FOR DELETE
+  TO authenticated
+  USING (
+    bucket_id = 'resolution-proof'
+    AND (
+      public.is_admin()
+      OR (
+        public.is_staff()
+        AND (storage.foldername(name))[2] = auth.uid()::text
+      )
+    )
+  );
+
+-- ============================================================================
+-- Bucket 3: avatars (path: <user_id>/<filename>)
+-- ============================================================================
+DROP POLICY IF EXISTS "storage_avatars_public_select" ON storage.objects;
+CREATE POLICY "storage_avatars_public_select"
+  ON storage.objects FOR SELECT
+  TO public
+  USING (bucket_id = 'avatars');
+
+DROP POLICY IF EXISTS "storage_avatars_owner_insert" ON storage.objects;
+CREATE POLICY "storage_avatars_owner_insert"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    bucket_id = 'avatars'
+    AND (
+      public.is_admin()
+      OR (storage.foldername(name))[1] = auth.uid()::text
+    )
+  );
+
+DROP POLICY IF EXISTS "storage_avatars_owner_update" ON storage.objects;
+CREATE POLICY "storage_avatars_owner_update"
+  ON storage.objects FOR UPDATE
+  TO authenticated
+  USING (
+    bucket_id = 'avatars'
+    AND (
+      public.is_admin()
+      OR (storage.foldername(name))[1] = auth.uid()::text
+    )
+  )
+  WITH CHECK (
+    bucket_id = 'avatars'
+    AND (
+      public.is_admin()
+      OR (storage.foldername(name))[1] = auth.uid()::text
+    )
+  );
+
+DROP POLICY IF EXISTS "storage_avatars_owner_delete" ON storage.objects;
+CREATE POLICY "storage_avatars_owner_delete"
+  ON storage.objects FOR DELETE
+  TO authenticated
+  USING (
+    bucket_id = 'avatars'
+    AND (
+      public.is_admin()
+      OR (storage.foldername(name))[1] = auth.uid()::text
+    )
+  );
+-- <<< END 0006_storage_buckets_and_policies.sql
+
+COMMIT;
