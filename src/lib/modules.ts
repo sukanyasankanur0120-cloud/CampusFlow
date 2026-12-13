@@ -226,12 +226,25 @@ export const MODULE_REGISTRY: PlatformModule[] = [
   {
     id: "gate-pass",
     name: "Permissions & Gate Pass",
-    description: "Hostel leave approvals by wardens and gate QR verification by security.",
+    description: "Multi-step leave & hostel gate pass approvals and campus gate QR exit/entry logging.",
     phase: "prompt2",
     icon: "FileCheck2",
-    allowedRoles: ["student", "warden", "security", "admin"],
-    routes: ["/gate-pass"],
-    navItems: [],
+    allowedRoles: ["student", "faculty", "warden", "security", "admin"],
+    routes: ["/gate-pass", "/security/gate"],
+    navItems: [
+      {
+        label: "Permissions & Pass",
+        href: "/gate-pass",
+        icon: "FileCheck2",
+        roles: ["student", "faculty", "warden", "admin"],
+      },
+      {
+        label: "Gate Scanner",
+        href: "/security/gate",
+        icon: "QrCode",
+        roles: ["security", "warden", "admin"],
+      },
+    ],
   },
   {
     id: "visitors",

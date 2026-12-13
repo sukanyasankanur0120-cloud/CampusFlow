@@ -472,4 +472,151 @@ export type ModuleTables = {
     };
     Relationships: [];
   };
+  // Module D: Permissions & QR Gate Pass (0013)
+  request_types: {
+    Row: {
+      id: string;
+      slug: string;
+      label: string;
+      description: string;
+      generates_gate_pass: boolean;
+      is_active: boolean;
+      is_seed: boolean;
+      created_at: string;
+      updated_at: string;
+    };
+    Insert: {
+      id?: string;
+      slug: string;
+      label: string;
+      description?: string;
+      generates_gate_pass?: boolean;
+      is_active?: boolean;
+      is_seed?: boolean;
+    };
+    Update: {
+      label?: string;
+      is_active?: boolean;
+    };
+    Relationships: [];
+  };
+  request_chains: {
+    Row: {
+      id: string;
+      request_type_id: string;
+      step_order: number;
+      approver_role: "student" | "faculty" | "warden" | "staff" | "security" | "admin";
+      is_optional: boolean;
+      is_seed: boolean;
+      created_at: string;
+    };
+    Insert: {
+      id?: string;
+      request_type_id: string;
+      step_order: number;
+      approver_role: "student" | "faculty" | "warden" | "staff" | "security" | "admin";
+      is_optional?: boolean;
+      is_seed?: boolean;
+    };
+    Update: {
+      approver_role?: "student" | "faculty" | "warden" | "staff" | "security" | "admin";
+    };
+    Relationships: [];
+  };
+  requests: {
+    Row: {
+      id: string;
+      request_code: string;
+      request_type_id: string;
+      requester_id: string;
+      reason: string;
+      starts_at: string;
+      ends_at: string;
+      attachment_url: string | null;
+      status: "pending" | "in_review" | "approved" | "rejected" | "cancelled";
+      current_step_order: number;
+      gate_pass_token: string | null;
+      is_seed: boolean;
+      created_at: string;
+      updated_at: string;
+    };
+    Insert: {
+      id?: string;
+      request_code: string;
+      request_type_id: string;
+      requester_id: string;
+      reason: string;
+      starts_at: string;
+      ends_at: string;
+      attachment_url?: string | null;
+      status?: "pending" | "in_review" | "approved" | "rejected" | "cancelled";
+      current_step_order?: number;
+      gate_pass_token?: string | null;
+      is_seed?: boolean;
+    };
+    Update: {
+      status?: "pending" | "in_review" | "approved" | "rejected" | "cancelled";
+      current_step_order?: number;
+      gate_pass_token?: string | null;
+    };
+    Relationships: [];
+  };
+  request_steps: {
+    Row: {
+      id: string;
+      request_id: string;
+      step_order: number;
+      approver_role: "student" | "faculty" | "warden" | "staff" | "security" | "admin";
+      status: "pending" | "approved" | "rejected";
+      actor_id: string | null;
+      comment: string | null;
+      acted_at: string | null;
+      is_seed: boolean;
+    };
+    Insert: {
+      id?: string;
+      request_id: string;
+      step_order: number;
+      approver_role: "student" | "faculty" | "warden" | "staff" | "security" | "admin";
+      status?: "pending" | "approved" | "rejected";
+      actor_id?: string | null;
+      comment?: string | null;
+      acted_at?: string | null;
+      is_seed?: boolean;
+    };
+    Update: {
+      status?: "pending" | "approved" | "rejected";
+      actor_id?: string | null;
+      comment?: string | null;
+      acted_at?: string | null;
+    };
+    Relationships: [];
+  };
+  gate_logs: {
+    Row: {
+      id: string;
+      request_id: string | null;
+      student_id: string;
+      direction: "exit" | "entry";
+      scanned_by: string;
+      method: "gate_pass_qr" | "digital_id";
+      logged_at: string;
+      notes: string | null;
+      is_seed: boolean;
+    };
+    Insert: {
+      id?: string;
+      request_id?: string | null;
+      student_id: string;
+      direction: "exit" | "entry";
+      scanned_by: string;
+      method?: "gate_pass_qr" | "digital_id";
+      notes?: string | null;
+      is_seed?: boolean;
+    };
+    Update: {
+      notes?: string | null;
+    };
+    Relationships: [];
+  };
 };

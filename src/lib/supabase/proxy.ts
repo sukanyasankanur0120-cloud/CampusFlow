@@ -135,8 +135,12 @@ export async function updateSessionAndGuard(request: NextRequest) {
     return supabaseResponse;
   }
 
-  // Cross-role route protection
-  if (matchedRoleRoute && profile.role !== matchedRoleRoute.role) {
+  // Cross-role route protection (allow warden & admin on /security/gate scanner)
+  const isSharedGateScanner =
+    pathname === "/security/gate" &&
+    (profile.role === "security" || profile.role === "warden" || profile.role === "admin");
+
+  if (matchedRoleRoute && profile.role !== matchedRoleRoute.role && !isSharedGateScanner) {
     const deniedUrl = request.nextUrl.clone();
     deniedUrl.pathname = "/access-denied";
     deniedUrl.searchParams.set("required", matchedRoleRoute.role);
