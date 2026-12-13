@@ -254,6 +254,12 @@ erDiagram
 7. `supabase/migrations/0007_realtime_and_workflow_enhancements.sql`
 8. `supabase/migrations/0008_analytics_and_ai_trgm.sql`
 9. `supabase/migrations/0009_unified_platform_core.sql` — adds `warden` & `security` roles, `profiles.hostel_block`, `profiles.campus_id_token`, `complaints.is_anonymous`, `complaints.support_count`, `complaints.sla_escalated_at`, `complaint_supports`, `app_settings`, `v_complaints_safe` (security_invoker view masking anonymous reporters), `escalate_breached_slas()` + optional `pg_cron` schedule.
+10. `supabase/migrations/0010_qr_attendance.sql` — Module A: `courses`, `sections`, `enrollments`, `class_sessions`, `attendance_records`, daily `notify_low_attendance_students()` (`pg_cron`), Realtime publication.
+11. `supabase/migrations/0011_events_clubs.sql` — Module B: `clubs`, `club_members`, `events`, `event_rsvps`, `event_tickets`, `event_checkins`, atomic `rsvp_to_event()` capacity/waitlist RPC, automatic `trg_event_rsvp_promote_waitlist` trigger, 24h reminder (`pg_cron`).
+12. `supabase/migrations/0012_room_booking_timetable.sql` — Module C: `btree_gist` extension, `bookable_resources`, `bookings` with `EXCLUDE USING gist (resource_id WITH =, slot WITH &&) WHERE (status IN ('pending', 'approved'))`, `timetable_entries`.
+13. `supabase/migrations/0013_permissions_gate_pass.sql` — Module D: `request_types`, `request_chains`, `requests`, `request_steps`, `gate_logs`, `notify_gate_pass_overstays()` (`pg_cron`).
+14. `supabase/migrations/0014_visitor_management.sql` — Module E: `visitors` (with admin blacklist), `visitor_passes`, `visitor_logs`.
+15. `supabase/migrations/0015_emergency_sos.sql` — Module F: `sos_events`, `sos_response_logs`, `trg_sos_purge_live_track` privacy trigger, strict responder-only RLS, Realtime publication.
 6. `supabase/migrations/0006_storage_buckets_and_policies.sql`
 7. `supabase/migrations/0007_realtime_and_workflow_enhancements.sql` (Supabase Realtime publications for `notifications`, `complaints`, `assignments`, `comments`, `announcements`; reporter cancel & department-faculty verification RLS update; announcement fanout trigger)
 8. `supabase/migrations/0008_analytics_pg_trgm.sql` (`pg_trgm` extension + GIN trigram indexes on `complaints.title`/`description`, composite analytics indexes, `v_recurring_problems` SQL view, `find_similar_open_complaints()` RPC)
