@@ -125,7 +125,7 @@ export function OpportunitiesWorkspace({ data }: { data: OpportunitiesWorkspaceD
                   {o.opportunityType}
                 </Badge>
                 <span className="text-xs text-muted-foreground">
-                  Due {new Date(o.deadlineAt).toLocaleDateString()}
+                  Due {new Date(o.deadlineAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}
                 </span>
               </div>
               <CardTitle className="text-base">{o.title}</CardTitle>

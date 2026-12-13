@@ -77,3 +77,18 @@ All 16 tables (`departments`, `complaint_categories`, `profiles`, `locations`, `
 - **Cryptographically Separated Anonymous Voting (`0019`)**: `poll_participation(poll_id, user_id)` enforces one-vote-per-user via Primary Key while `poll_ballots(poll_id, option_id)` intentionally has **no `user_id` column**, making ballot de-anonymization structurally impossible.
 - **Prompt-Injection-Resistant Postgres FTS RAG (`0022`)**: CampusFlow Assistant retrieves chunks via Postgres `to_tsvector('english', content)` + whitelisted user-scoped queries (never AI-generated SQL), wraps both questions and retrieved circulars in `<untrusted_question>` / `<campus_documents>` XML delimiters, and deterministically refuses (`ASSISTANT_REFUSAL`) when no relevant source exists.
 - **Permission-Aware Global Search (`/api/search`)**: Queries complaints strictly through the caller's RLS-enforced Supabase session client so students can never discover other students' tickets via search.
+
+### Live Low-Privilege JWT Penetration Test Results (`tests/rls/live-platform-audit.test.ts` + `tests/rls/rls.test.ts`)
+| Actor JWT | Target Resource / Action | Expected | Observed Result |
+|---|---|---|---|
+| `student1` | `SELECT complaints` (another student's complaint) | Blocked (`0` rows) | **PASS** (`0` rows) |
+| `student1` | `UPDATE profiles SET role = 'admin'` (self) | Blocked (`42501` trigger) | **PASS** (rejected) |
+| `student1` | `INSERT audit_logs` | Blocked by RLS | **PASS** (rejected) |
+| `student1` | `INSERT app_settings` | Blocked by RLS | **PASS** (rejected) |
+| `student1` | `INSERT departments` | Blocked by RLS | **PASS** (rejected) |
+| `student1` | `INSERT kb_documents` | Blocked by RLS | **PASS** (rejected) |
+| `student1` | `storage.from('resolution-proof').upload(...)` | Blocked by Storage RLS | **PASS** (rejected) |
+| `student2` | `SELECT sos_events` (another student's SOS) | Blocked (`0` rows) | **PASS** (`0` rows) |
+| `staff.maint` | `SELECT complaints` (unassigned complaint) | Blocked (`0` rows) | **PASS** (`0` rows) |
+| `security.gate` | `SELECT complaints` (any complaint) | Blocked (`0` rows) | **PASS** (`0` rows) |
+| `admin` | `SELECT v_complaints_safe` (anonymous complaint) | `reporter_id = NULL` | **PASS** (`null`) |

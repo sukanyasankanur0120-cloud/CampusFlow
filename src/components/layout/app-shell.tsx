@@ -53,6 +53,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { GlobalSearchButton } from "@/components/layout/global-search-button";
 import {
   SosResponderLiveBanner,
   SosTopbarButton,
@@ -336,16 +337,7 @@ export function AppShell({
           </div>
 
           <div className="hidden max-w-xs flex-1 md:block">
-            <button
-              type="button"
-              onClick={() =>
-                toast.info("Global cross-module search activates as Prompt 2/3 modules launch.")
-              }
-              className="flex h-9 w-full items-center gap-2 rounded-lg border border-border bg-secondary/50 px-3 text-xs text-muted-foreground transition-colors hover:bg-secondary cursor-pointer"
-            >
-              <Search className="h-3.5 w-3.5" />
-              <span className="truncate">Search campus modules, tickets, rooms...</span>
-            </button>
+            <GlobalSearchButton />
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">

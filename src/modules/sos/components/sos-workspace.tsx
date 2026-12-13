@@ -115,7 +115,7 @@ export function SosWorkspace({ role, data }: SosWorkspaceProps) {
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="danger">{ev.status.toUpperCase()}</Badge>
                       <span className="text-xs text-muted-foreground">
-                        {new Date(ev.createdAt).toLocaleString()}
+                        {new Date(ev.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}
                       </span>
                     </div>
                     <CardTitle className="mt-1 text-base">
@@ -214,7 +214,7 @@ export function SosWorkspace({ role, data }: SosWorkspaceProps) {
                     {ev.logs.map((l) => (
                       <p key={l.id}>
                         <strong>{l.action.toUpperCase()}</strong> by {l.actorName} (
-                        {new Date(l.createdAt).toLocaleTimeString()}): {l.note}
+                        {new Date(l.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })}): {l.note}
                       </p>
                     ))}
                   </div>
@@ -239,7 +239,7 @@ export function SosWorkspace({ role, data }: SosWorkspaceProps) {
                     {ev.userName} · {ev.buildingLabel}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(ev.createdAt).toLocaleString()}
+                    {new Date(ev.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}
                     {ev.responderName ? ` · Handled by ${ev.responderName}` : ""}
                   </p>
                 </div>

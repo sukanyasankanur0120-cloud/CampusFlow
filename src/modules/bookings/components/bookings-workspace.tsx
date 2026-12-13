@@ -402,7 +402,7 @@ export function BookingsWorkspace({ userId, data }: BookingsWorkspaceProps) {
                       </span>
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {new Date(bk.startsAt).toLocaleString()} → {new Date(bk.endsAt).toLocaleTimeString()} · by{" "}
+                      {new Date(bk.startsAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })} → {new Date(bk.endsAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })} · by{" "}
                       {bk.requesterName}
                     </p>
                   </div>

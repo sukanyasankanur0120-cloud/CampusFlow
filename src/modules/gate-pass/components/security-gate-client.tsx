@@ -180,7 +180,7 @@ export function SecurityGateClient({ logs }: SecurityGateClientProps) {
                       </span>
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {new Date(g.loggedAt).toLocaleString()} · {g.method} · by {g.scannedByName}
+                      {new Date(g.loggedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })} · {g.method} · by {g.scannedByName}
                     </p>
                   </div>
                   <Badge variant={g.direction === "exit" ? "warning" : "success"}>

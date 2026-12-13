@@ -238,7 +238,7 @@ export function EventsWorkspace({ data }: EventsWorkspaceProps) {
                       <div className="space-y-1">
                         <p>
                           <strong className="text-foreground">When:</strong>{" "}
-                          {new Date(ev.startsAt).toLocaleString()}
+                          {new Date(ev.startsAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}
                         </p>
                         <p>
                           <strong className="text-foreground">Venue:</strong> {ev.venueLabel}
@@ -343,7 +343,7 @@ export function EventsWorkspace({ data }: EventsWorkspaceProps) {
                 <CardHeader>
                   <CardTitle className="text-base">{ev.title}</CardTitle>
                   <CardDescription>
-                    {ev.venueLabel} · {new Date(ev.startsAt).toLocaleString()}
+                    {ev.venueLabel} · {new Date(ev.startsAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col items-center gap-3">

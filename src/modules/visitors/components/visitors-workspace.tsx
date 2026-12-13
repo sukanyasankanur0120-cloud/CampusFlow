@@ -361,8 +361,8 @@ export function VisitorsWorkspace({ userId, role, data }: VisitorsWorkspaceProps
                       {p.vehicleNumber ? ` · Vehicle ${p.vehicleNumber}` : ""}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      Window: {new Date(p.expectedStart).toLocaleString()} →{" "}
-                      {new Date(p.expectedEnd).toLocaleTimeString()}
+                      Window: {new Date(p.expectedStart).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })} →{" "}
+                      {new Date(p.expectedEnd).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })}
                     </p>
                   </div>
 

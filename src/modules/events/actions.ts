@@ -128,7 +128,50 @@ export async function rsvpEventAction(eventId: string) {
     { p_event_id: eventId, p_user_id: ctx.userId } as never
   );
 
-  if (error) return { ok: false, error: error.message };
+  if (error) {
+    // Graceful fallback if 0023_fix_rsvp_rpc.sql has not been applied yet (42702 ambiguous rsvp_id)
+    if (error.code === "42702") {
+      const { data: ev } = await admin
+        .from("events")
+        .select("id, title, capacity, status")
+        .eq("id", eventId)
+        .maybeSingle();
+      if (!ev || ev.status !== "published") {
+        return { ok: false, error: "Event is not open for RSVP." };
+      }
+      const { count } = await admin
+        .from("event_rsvps")
+        .select("id", { count: "exact", head: true })
+        .eq("event_id", eventId)
+        .eq("status", "confirmed");
+      const status = (count ?? 0) < ev.capacity ? "confirmed" : "waitlisted";
+      const { data: rsvp, error: rErr } = await admin
+        .from("event_rsvps")
+        .upsert(
+          { event_id: eventId, user_id: ctx.userId, status, is_seed: false },
+          { onConflict: "event_id,user_id" }
+        )
+        .select("id")
+        .single();
+      if (rErr || !rsvp) return { ok: false, error: rErr?.message ?? "RSVP failed." };
+      if (status === "confirmed") {
+        await admin.from("event_tickets").upsert(
+          {
+            event_id: eventId,
+            rsvp_id: rsvp.id,
+            user_id: ctx.userId,
+            qr_token: `cfevt_${crypto.randomUUID().replace(/-/g, "")}`,
+            is_active: true,
+            is_seed: false,
+          },
+          { onConflict: "rsvp_id" }
+        );
+      }
+      revalidatePath("/events");
+      return { ok: true, status };
+    }
+    return { ok: false, error: error.message };
+  }
   const row = Array.isArray(data) ? (data[0] as { rsvp_status?: string } | undefined) : undefined;
   revalidatePath("/events");
   return {

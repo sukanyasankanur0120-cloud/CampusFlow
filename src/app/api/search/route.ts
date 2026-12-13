@@ -51,11 +51,24 @@ export async function GET(request: NextRequest) {
         .limit(5),
     ]);
 
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const complaintHref = (id: string) => {
+    if (profile?.role === "admin") return `/admin/complaints/${id}`;
+    if (profile?.role === "faculty") return `/faculty/complaints/${id}`;
+    if (profile?.role === "staff") return `/staff/tasks/${id}`;
+    return `/student/complaints/${id}`;
+  };
+
   const results = [
     ...(complaints ?? []).map((c) => ({
       type: "Complaint",
       title: `${c.ticket_id}: ${c.title}`,
-      href: `/student/complaints/${c.id}`,
+      href: complaintHref(c.id),
     })),
     ...(events ?? []).map((e) => ({
       type: "Event",

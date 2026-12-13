@@ -195,7 +195,7 @@ export function CarpoolWorkspace({ data }: { data: CarpoolWorkspaceData }) {
                 {t.origin} → {t.destination}
               </CardTitle>
               <CardDescription>
-                {new Date(t.departureAt).toLocaleString()} · {t.vehicleType.replace("_", " ")} · {t.driverName}
+                {new Date(t.departureAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })} · {t.vehicleType.replace("_", " ")} · {t.driverName}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">

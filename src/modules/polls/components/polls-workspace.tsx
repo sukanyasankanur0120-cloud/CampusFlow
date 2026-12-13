@@ -134,7 +134,7 @@ export function PollsWorkspace({ data }: { data: PollsWorkspaceData }) {
                   </Badge>
                 </div>
                 <CardDescription>
-                  {poll.totalVotes} anonymous vote(s) · Closes {new Date(poll.closesAt).toLocaleString()}
+                  {poll.totalVotes} anonymous vote(s) · Closes {new Date(poll.closesAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2.5">

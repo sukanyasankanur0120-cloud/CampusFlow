@@ -220,7 +220,7 @@ export function GatePassWorkspace({ userId, role, data }: GatePassWorkspaceProps
                       ) : null}
                     </CardTitle>
                     <CardDescription>
-                      {new Date(req.startsAt).toLocaleString()} → {new Date(req.endsAt).toLocaleString()}
+                      {new Date(req.startsAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })} → {new Date(req.endsAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}
                     </CardDescription>
                   </div>
                   <div className="flex flex-wrap gap-2 print:hidden">
@@ -295,7 +295,7 @@ export function GatePassWorkspace({ userId, role, data }: GatePassWorkspaceProps
                       <QRDisplay
                         dataUrl={req.gatePassQrDataUrl}
                         label={`Approved Gate Pass — ${req.requestCode}`}
-                        sublabel={`Valid until ${new Date(req.endsAt).toLocaleString()}`}
+                        sublabel={`Valid until ${new Date(req.endsAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}`}
                         size="md"
                       />
                     </div>

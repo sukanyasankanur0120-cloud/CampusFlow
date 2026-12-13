@@ -69,7 +69,11 @@ export async function createBookingAction(input: {
 
   const { error } = await admin.from("bookings").insert(rows);
   if (error) {
-    if (error.code === "23P01" || /bookings_no_overlap_active|conflicting key/i.test(error.message)) {
+    if (
+      error.code === "23P01" ||
+      error.code === "40P01" ||
+      /bookings_no_overlap_active|conflicting key|deadlock/i.test(error.message)
+    ) {
       return {
         ok: false,
         error:
