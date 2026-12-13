@@ -249,12 +249,19 @@ export const MODULE_REGISTRY: PlatformModule[] = [
   {
     id: "visitors",
     name: "Visitor Management",
-    description: "Campus visitor pre-registration and security gate check-in/out.",
+    description: "Campus visitor pre-registration, walk-in host approvals, QR passes, and security check-in/out.",
     phase: "prompt2",
     icon: "UserCheck",
-    allowedRoles: ["faculty", "warden", "security", "admin"],
-    routes: ["/visitors"],
-    navItems: [],
+    allowedRoles: ["student", "faculty", "warden", "security", "admin"],
+    routes: ["/visitors", "/api/visitors/export"],
+    navItems: [
+      {
+        label: "Visitors",
+        href: "/visitors",
+        icon: "UserCheck",
+        roles: ["student", "faculty", "warden", "security", "admin"],
+      },
+    ],
   },
   {
     id: "emergency-sos",

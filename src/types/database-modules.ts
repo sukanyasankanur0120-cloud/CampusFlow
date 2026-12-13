@@ -619,4 +619,100 @@ export type ModuleTables = {
     };
     Relationships: [];
   };
+  // Module E: Visitor Management (0014)
+  visitors: {
+    Row: {
+      id: string;
+      full_name: string;
+      phone: string;
+      id_document_ref: string | null;
+      is_blacklisted: boolean;
+      blacklist_reason: string | null;
+      blacklisted_by: string | null;
+      is_seed: boolean;
+      created_at: string;
+      updated_at: string;
+    };
+    Insert: {
+      id?: string;
+      full_name: string;
+      phone: string;
+      id_document_ref?: string | null;
+      is_blacklisted?: boolean;
+      blacklist_reason?: string | null;
+      blacklisted_by?: string | null;
+      is_seed?: boolean;
+    };
+    Update: {
+      full_name?: string;
+      is_blacklisted?: boolean;
+      blacklist_reason?: string | null;
+      blacklisted_by?: string | null;
+    };
+    Relationships: [];
+  };
+  visitor_passes: {
+    Row: {
+      id: string;
+      visitor_id: string;
+      host_id: string;
+      purpose: string;
+      vehicle_number: string | null;
+      expected_start: string;
+      expected_end: string;
+      pass_type: "pre_registered" | "walk_in";
+      host_approval_status: "approved" | "pending" | "denied";
+      qr_token: string;
+      status: "scheduled" | "checked_in" | "checked_out" | "denied" | "cancelled";
+      created_by: string;
+      is_seed: boolean;
+      created_at: string;
+      updated_at: string;
+    };
+    Insert: {
+      id?: string;
+      visitor_id: string;
+      host_id: string;
+      purpose: string;
+      vehicle_number?: string | null;
+      expected_start: string;
+      expected_end: string;
+      pass_type?: "pre_registered" | "walk_in";
+      host_approval_status?: "approved" | "pending" | "denied";
+      qr_token: string;
+      status?: "scheduled" | "checked_in" | "checked_out" | "denied" | "cancelled";
+      created_by: string;
+      is_seed?: boolean;
+    };
+    Update: {
+      host_approval_status?: "approved" | "pending" | "denied";
+      status?: "scheduled" | "checked_in" | "checked_out" | "denied" | "cancelled";
+    };
+    Relationships: [];
+  };
+  visitor_logs: {
+    Row: {
+      id: string;
+      pass_id: string;
+      visitor_id: string;
+      action: "entry" | "exit";
+      recorded_by: string;
+      logged_at: string;
+      notes: string | null;
+      is_seed: boolean;
+    };
+    Insert: {
+      id?: string;
+      pass_id: string;
+      visitor_id: string;
+      action: "entry" | "exit";
+      recorded_by: string;
+      notes?: string | null;
+      is_seed?: boolean;
+    };
+    Update: {
+      notes?: string | null;
+    };
+    Relationships: [];
+  };
 };
