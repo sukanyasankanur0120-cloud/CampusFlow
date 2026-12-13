@@ -1,3 +1,5 @@
+import type { ModuleTables } from "./database-modules";
+
 export type Json =
   | string
   | number
@@ -854,7 +856,7 @@ export type Database = {
           },
         ];
       };
-    };
+    } & ModuleTables;
     Views: {
       [_ in never]: never;
     };
@@ -946,7 +948,18 @@ export type Database = {
         | "announcement"
         | "sla_warning"
         | "feedback_received"
-        | "account_approved";
+        | "account_approved"
+        | "attendance_low_warning"
+        | "attendance_override"
+        | "event_rsvp"
+        | "event_waitlist_promoted"
+        | "event_reminder"
+        | "booking_status"
+        | "permission_step"
+        | "gate_overstay"
+        | "visitor_arrival"
+        | "visitor_approval_request"
+        | "sos_alert";
       user_role: "student" | "faculty" | "warden" | "staff" | "security" | "admin";
     };
     CompositeTypes: {

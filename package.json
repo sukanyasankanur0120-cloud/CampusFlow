@@ -12,6 +12,7 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.ts\" \"tests/**/*.{ts,tsx}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.ts\" \"tests/**/*.{ts,tsx}\"",
     "seed": "tsx scripts/seed.ts",
+    "seed:modules": "tsx scripts/seed-prompt2.ts",
     "reset:demo": "tsx scripts/reset-demo.ts",
     "db:bundle": "tsx scripts/bundle-migrations.ts",
     "db:types": "npx supabase gen types typescript --project-id gqomyonxomlnpwohegqn --schema public > src/types/database.ts",

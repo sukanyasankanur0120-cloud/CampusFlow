@@ -175,12 +175,19 @@ export const MODULE_REGISTRY: PlatformModule[] = [
   {
     id: "attendance",
     name: "QR Attendance",
-    description: "Rotating QR lecture attendance and student percentage tracking.",
+    description: "Rotating 30s HMAC QR lecture attendance and student percentage tracking.",
     phase: "prompt2",
     icon: "CalendarCheck",
     allowedRoles: ["student", "faculty", "admin"],
-    routes: ["/attendance"],
-    navItems: [],
+    routes: ["/attendance", "/api/attendance/export"],
+    navItems: [
+      {
+        label: "QR Attendance",
+        href: "/attendance",
+        icon: "CalendarCheck",
+        roles: ["student", "faculty", "admin"],
+      },
+    ],
   },
   {
     id: "events-clubs",

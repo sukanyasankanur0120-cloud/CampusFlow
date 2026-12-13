@@ -49,7 +49,13 @@ export async function updateSessionAndGuard(request: NextRequest) {
     pathname === "/profile" ||
     pathname === "/notifications" ||
     pathname === "/scan" ||
-    pathname === "/id";
+    pathname === "/id" ||
+    pathname.startsWith("/attendance") ||
+    pathname.startsWith("/events") ||
+    pathname.startsWith("/bookings") ||
+    pathname.startsWith("/gate-pass") ||
+    pathname.startsWith("/visitors") ||
+    pathname.startsWith("/sos");
 
   if (!user) {
     if (matchedRoleRoute || isProtectedStatusPage) {
