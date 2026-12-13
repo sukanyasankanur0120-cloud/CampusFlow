@@ -11,7 +11,9 @@ This file guides all future AI agents and human contributors working on CampusFl
 
 ## 2. Architecture & Folder Rules
 - `src/app/` — Route handlers, layouts, and thin page shells only. Keep business logic out of pages.
-- `src/features/<domain>/` — Domain-specific components, client hooks, Zod schemas, and feature helpers (`auth`, `complaints`, `staff`, `admin`, `qr`, `analytics`, `ai`, `notifications`).
+- `src/modules/<module-name>/{components,actions,queries,schemas,types}` — Modular platform feature folders (e.g., `src/modules/digital-id/`). Every new module added in Prompt 2 / Prompt 3 MUST follow this layout and register itself in `src/lib/modules.ts` (name, icon, routes, allowed roles, nav items) + add a numbered migration in `supabase/migrations/` without editing unrelated modules.
+- `src/lib/modules.ts` — Central module registry consumed by `AppShell` to generate role-filtered navigation automatically for all 6 roles (`student`, `faculty`, `warden`, `staff`, `security`, `admin`).
+- `src/features/<domain>/` — Core domain components, client hooks, Zod schemas, and feature helpers (`auth`, `complaints`, `staff`, `admin`, `qr`, `analytics`, `ai`, `notifications`).
 - `src/server/` — **Server-only business logic**. Every file using secrets or privileged operations MUST start with `import "server-only";`.
 - `src/components/ui/` — Reusable shadcn/ui primitives. Do not embed domain logic here.
 - `src/components/layout/` & `src/components/shared/` — App-wide design system components (`AppShell`, `PageHeader`, `StatCard`, `DataTable`, badges, loaders, dropzone, dialogs).
@@ -20,7 +22,7 @@ This file guides all future AI agents and human contributors working on CampusFl
 - `supabase/migrations/` — Append-only numbered SQL migrations (`0007_...sql`, etc.). Whenever adding a migration, also regenerate `supabase/all_migrations.sql`.
 
 ## 3. Security Non-Negotiables
-1. **Never import `src/lib/supabase/admin.ts` or read `SUPABASE_SERVICE_ROLE_KEY` / `GEMINI_API_KEY` in Client Components or browser-reachable modules.**
+1. **Never import `src/lib/supabase/admin.ts` or read `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, or `APP_SECRET` in Client Components or browser-reachable modules.**
 2. **Always verify caller identity on the server** using `supabase.auth.getUser()` (never `getSession()` alone) and check `profiles.role` + `is_active` + `approval_status` before calling `createAdminClient()`.
 3. **Never rely on frontend-only role checks.** Every route layout, Server Action, and Route Handler must enforce authorization server-side.
 4. **Never disable RLS or add overly permissive `USING (true)` policies** on sensitive tables (`complaints`, `profiles`, `assignments`, `audit_logs`, `notifications`).

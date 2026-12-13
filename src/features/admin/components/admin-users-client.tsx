@@ -64,7 +64,8 @@ export function AdminUsersClient({
   const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [newRole, setNewRole] = React.useState<"staff" | "admin">("staff");
+  const [newRole, setNewRole] = React.useState<"staff" | "warden" | "security" | "admin">("staff");
+  const [hostelBlock, setHostelBlock] = React.useState("");
   const [departmentId, setDepartmentId] = React.useState("");
   const [empId, setEmpId] = React.useState("");
   const [phone, setPhone] = React.useState("");
@@ -106,6 +107,7 @@ export function AdminUsersClient({
         password,
         role: newRole,
         departmentId: departmentId || null,
+        hostelBlock: hostelBlock || null,
         rollOrEmployeeId: empId,
         phone: phone || undefined,
       });
@@ -254,7 +256,9 @@ export function AdminUsersClient({
                 <SelectItem value="__all__">All Roles</SelectItem>
                 <SelectItem value="student">Student</SelectItem>
                 <SelectItem value="faculty">Faculty</SelectItem>
+                <SelectItem value="warden">Hostel Warden</SelectItem>
                 <SelectItem value="staff">Staff</SelectItem>
+                <SelectItem value="security">Campus Security</SelectItem>
                 <SelectItem value="admin">Admin</SelectItem>
               </SelectContent>
             </Select>
@@ -323,8 +327,9 @@ export function AdminUsersClient({
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {(["student", "faculty", "staff", "admin"] as const).map(
-                            (r) => (
+                          {(
+                            ["student", "faculty", "warden", "staff", "security", "admin"] as const
+                          ).map((r) => (
                               <SelectItem key={r} value={r}>
                                 {ROLE_LABELS[r]}
                               </SelectItem>
@@ -399,13 +404,17 @@ export function AdminUsersClient({
               <FormField id="new-user-role" label="Role" required>
                 <Select
                   value={newRole}
-                  onValueChange={(v) => setNewRole(v as "staff" | "admin")}
+                  onValueChange={(v) =>
+                    setNewRole(v as "staff" | "warden" | "security" | "admin")
+                  }
                 >
                   <SelectTrigger id="new-user-role">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="staff">Operations Staff</SelectItem>
+                    <SelectItem value="warden">Hostel Warden</SelectItem>
+                    <SelectItem value="security">Campus Security</SelectItem>
                     <SelectItem value="admin">Administrator</SelectItem>
                   </SelectContent>
                 </Select>
@@ -452,6 +461,16 @@ export function AdminUsersClient({
                 </SelectContent>
               </Select>
             </FormField>
+            {newRole === "warden" ? (
+              <FormField id="new-user-hostel" label="Assigned Hostel Block">
+                <Input
+                  id="new-user-hostel"
+                  placeholder="e.g. Hostel Block A (Boys)"
+                  value={hostelBlock}
+                  onChange={(e) => setHostelBlock(e.target.value)}
+                />
+              </FormField>
+            ) : null}
             <FormField id="new-user-pw" label="Initial Password" required>
               <Input
                 id="new-user-pw"

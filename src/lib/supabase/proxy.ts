@@ -9,7 +9,9 @@ const AUTH_PAGES = new Set(["/login", "/signup"]);
 const ROLE_ROUTE_PREFIXES: Array<{ prefix: string; role: UserRole }> = [
   { prefix: "/student", role: "student" },
   { prefix: "/faculty", role: "faculty" },
+  { prefix: "/warden", role: "warden" },
   { prefix: "/staff", role: "staff" },
+  { prefix: "/security", role: "security" },
   { prefix: "/admin", role: "admin" },
 ];
 
@@ -46,7 +48,8 @@ export async function updateSessionAndGuard(request: NextRequest) {
     pathname === "/access-denied" ||
     pathname === "/profile" ||
     pathname === "/notifications" ||
-    pathname === "/scan";
+    pathname === "/scan" ||
+    pathname === "/id";
 
   if (!user) {
     if (matchedRoleRoute || isProtectedStatusPage) {

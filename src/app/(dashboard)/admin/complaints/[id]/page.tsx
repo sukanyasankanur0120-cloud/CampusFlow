@@ -50,6 +50,8 @@ export default async function AdminComplaintDetailPage({
             currentStatus={detail.complaint.status}
             currentPriority={detail.complaint.priority}
             currentStaffId={detail.activeAssignment?.staff_id ?? null}
+            departmentId={detail.complaint.department_id}
+            isAnonymous={detail.complaint.is_anonymous}
             staffList={staffList}
             otherComplaints={othersRes.data ?? []}
           />

@@ -97,6 +97,7 @@ export async function signInAction(
     requestedRedirect !== undefined &&
     (requestedRedirect.startsWith("/r/") ||
       requestedRedirect === "/scan" ||
+      requestedRedirect === "/id" ||
       requestedRedirect === "/profile" ||
       requestedRedirect === "/notifications");
 

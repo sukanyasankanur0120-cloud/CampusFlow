@@ -29,6 +29,8 @@ export interface EnrichedComplaintSummary {
   department_name: string | null;
   reporter_id: string;
   reporter_name: string;
+  is_anonymous: boolean;
+  support_count: number;
   assigned_staff_id: string | null;
   assigned_staff_name: string | null;
   assignment_status: AssignmentStatus | null;
@@ -174,9 +176,7 @@ export async function listScopedComplaints(
 
   let query = supabase
     .from("complaints")
-    .select(
-      "id, ticket_id, title, description, category, priority, status, location_id, reporter_id, department_id, duplicate_of, sla_due_at, resolved_at, created_at, updated_at"
-    )
+    .select("*")
     .order("created_at", { ascending: false });
 
   if (options?.onlyMine) {
@@ -239,6 +239,10 @@ export async function listScopedComplaints(
   return rows.map((r) => {
     const loc = locMap.get(r.location_id);
     const assign = assignMap.get(r.id);
+    const rec = r as unknown as Record<string, unknown>;
+    const isAnon = Boolean(rec.is_anonymous);
+    const supportCount = typeof rec.support_count === "number" ? rec.support_count : 0;
+    const hideIdentity = isAnon && r.reporter_id !== ctx.userId;
     return {
       id: r.id,
       ticket_id: r.ticket_id,
@@ -255,8 +259,12 @@ export async function listScopedComplaints(
       room: loc?.room ?? "—",
       department_id: r.department_id,
       department_name: r.department_id ? (deptMap.get(r.department_id) ?? null) : null,
-      reporter_id: r.reporter_id,
-      reporter_name: profileMap.get(r.reporter_id) ?? "Campus Member",
+      reporter_id: hideIdentity ? "" : r.reporter_id,
+      reporter_name: hideIdentity
+        ? "Anonymous Reporter"
+        : (profileMap.get(r.reporter_id) ?? "Campus Member"),
+      is_anonymous: isAnon,
+      support_count: supportCount,
       assigned_staff_id: assign?.staff_id ?? null,
       assigned_staff_name: assign ? (profileMap.get(assign.staff_id) ?? "Assigned Staff") : null,
       assignment_status: assign?.status ?? null,
@@ -393,6 +401,11 @@ export async function getComplaintDetail(
       ? latestHistory.note.replace(/^ON HOLD:\s*/i, "").trim()
       : null;
 
+  const cRec = c as unknown as Record<string, unknown>;
+  const isAnon = Boolean(cRec.is_anonymous);
+  const supportCount = typeof cRec.support_count === "number" ? cRec.support_count : 0;
+  const hideIdentity = isAnon && c.reporter_id !== ctx.userId;
+
   const summary: EnrichedComplaintSummary = {
     id: c.id,
     ticket_id: c.ticket_id,
@@ -409,8 +422,12 @@ export async function getComplaintDetail(
     room: loc?.room ?? "—",
     department_id: c.department_id,
     department_name: deptRes.data?.name ?? null,
-    reporter_id: c.reporter_id,
-    reporter_name: reporterProfile?.full_name ?? "Campus Member",
+    reporter_id: hideIdentity ? "" : c.reporter_id,
+    reporter_name: hideIdentity
+      ? "Anonymous Reporter"
+      : (reporterProfile?.full_name ?? "Campus Member"),
+    is_anonymous: isAnon,
+    support_count: supportCount,
     assigned_staff_id: assign?.staff_id ?? null,
     assigned_staff_name: assign
       ? (profileMap.get(assign.staff_id)?.full_name ?? "Assigned Staff")
@@ -427,9 +444,13 @@ export async function getComplaintDetail(
   return {
     complaint: summary,
     reporter: {
-      id: c.reporter_id,
-      full_name: reporterProfile?.full_name ?? "Campus Member",
-      roll_or_employee_id: reporterProfile?.roll_or_employee_id ?? null,
+      id: hideIdentity ? "" : c.reporter_id,
+      full_name: hideIdentity
+        ? "Anonymous Reporter (Identity Masked)"
+        : (reporterProfile?.full_name ?? "Campus Member"),
+      roll_or_employee_id: hideIdentity
+        ? null
+        : (reporterProfile?.roll_or_employee_id ?? null),
       role: reporterProfile?.role ?? "student",
     },
     activeAssignment: assign

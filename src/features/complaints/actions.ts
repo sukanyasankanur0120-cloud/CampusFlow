@@ -20,6 +20,7 @@ import {
   calculateSlaDueAt,
   canCancelComplaint,
   canVerifyComplaint,
+  isCriticalHazardText,
   validateStatusTransition,
 } from "@/lib/workflow/state-machine";
 import { getPrioritySlaConfig } from "@/server/settings/sla";
@@ -173,12 +174,21 @@ export async function submitComplaintAction(
 
   const targetDeptId =
     catRes.data?.default_department_id ?? locRes.data.department_id ?? null;
-  const slaDueAt = calculateSlaDueAt(
-    new Date(),
-    parsed.data.priority,
-    catRes.data?.default_sla_hours ?? null,
-    slaPolicy
+  const isCriticalHazard = isCriticalHazardText(
+    parsed.data.title,
+    parsed.data.description
   );
+  const effectivePriority = isCriticalHazard ? "critical" : parsed.data.priority;
+  const slaDueAt = isCriticalHazard
+    ? new Date(Date.now() + 2 * 60 * 60 * 1000)
+    : calculateSlaDueAt(
+        new Date(),
+        effectivePriority,
+        catRes.data?.default_sla_hours ?? null,
+        slaPolicy
+      );
+
+  const isAnonymous = String(formData.get("isAnonymous") ?? "false") === "true";
 
   const rawAiCat = formData.get("aiSuggestedCategory");
   const rawAiPri = formData.get("aiSuggestedPriority");
@@ -197,13 +207,13 @@ export async function submitComplaintAction(
   // Pre-generate UUID and read back in a second RLS-enforced statement so
   // Postgres STABLE can_access_complaint() sees the committed row snapshot.
   const newComplaintId = crypto.randomUUID();
-  const { error: insertErr } = await supabase.from("complaints").insert({
+  const baseInsert = {
     id: newComplaintId,
     title: parsed.data.title,
     description: parsed.data.description,
     category: parsed.data.category,
-    priority: parsed.data.priority,
-    status: "submitted",
+    priority: effectivePriority,
+    status: "submitted" as const,
     location_id: parsed.data.locationId,
     reporter_id: ctx.userId,
     department_id: targetDeptId,
@@ -211,7 +221,17 @@ export async function submitComplaintAction(
     ai_suggested_priority: aiSuggestedPriority,
     sla_due_at: slaDueAt.toISOString(),
     is_seed: false,
-  });
+  };
+
+  let { error: insertErr } = await supabase
+    .from("complaints")
+    .insert({ ...baseInsert, is_anonymous: isAnonymous });
+
+  // Graceful fallback if migration 0009 (is_anonymous column) hasn't been pasted yet
+  if (insertErr && insertErr.message.includes("is_anonymous")) {
+    const retry = await supabase.from("complaints").insert(baseInsert);
+    insertErr = retry.error;
+  }
 
   if (insertErr) {
     return {
@@ -264,11 +284,15 @@ export async function submitComplaintAction(
     });
   }
 
-  // Notify admins of the new submission
+  // Notify admins of the new submission (masking reporter name if anonymous)
+  const reporterDisplay = isAnonymous ? "Anonymous Reporter" : ctx.profile.full_name;
   await notifyAllActiveAdmins({
-    type: "complaint_created",
-    title: `New ticket ${created.ticket_id} (${parsed.data.priority.toUpperCase()})`,
-    message: `${ctx.profile.full_name} reported "${parsed.data.title}" at ${locRes.data.name}.`,
+    type: effectivePriority === "critical" ? "sla_warning" : "complaint_created",
+    title:
+      effectivePriority === "critical"
+        ? `CRITICAL ALERT: ${created.ticket_id}`
+        : `New ticket ${created.ticket_id} (${effectivePriority.toUpperCase()})`,
+    message: `${reporterDisplay} reported "${parsed.data.title}" at ${locRes.data.name}.`,
     complaintId: created.id,
     link: `/admin/complaints/${created.id}`,
     excludeUserId: ctx.userId,
@@ -645,4 +669,56 @@ export async function submitFeedbackAction(input: {
 
   revalidateComplaintPaths(complaint.id);
   return { ok: true };
+}
+
+/**
+ * "Me too" support toggle: 1 upvote per user per complaint.
+ * DB trigger automatically updates support_count & bumps priority at thresholds.
+ */
+export async function toggleComplaintSupportAction(
+  complaintId: string
+): Promise<ActionResult<{ supported: boolean; supportCount: number }>> {
+  const ctx = await requireRole(["student", "faculty", "warden", "admin"]);
+  const supabase = await createClient();
+
+  const { data: existing, error: selErr } = await supabase
+    .from("complaint_supports")
+    .select("id")
+    .eq("complaint_id", complaintId)
+    .eq("user_id", ctx.userId)
+    .maybeSingle();
+
+  if (selErr && selErr.message.includes("complaint_supports")) {
+    return {
+      ok: false,
+      error: "Apply migration 0009 in Supabase SQL Editor to activate 'Me too' supports.",
+    };
+  }
+
+  let supported = false;
+  if (existing) {
+    const { error: delErr } = await supabase
+      .from("complaint_supports")
+      .delete()
+      .eq("id", existing.id);
+    if (delErr) return { ok: false, error: delErr.message };
+    supported = false;
+  } else {
+    const { error: insErr } = await supabase.from("complaint_supports").insert({
+      complaint_id: complaintId,
+      user_id: ctx.userId,
+      is_seed: false,
+    });
+    if (insErr) return { ok: false, error: insErr.message };
+    supported = true;
+  }
+
+  const admin = createAdminClient();
+  const { count } = await admin
+    .from("complaint_supports")
+    .select("id", { count: "exact", head: true })
+    .eq("complaint_id", complaintId);
+
+  revalidateComplaintPaths(complaintId);
+  return { ok: true, data: { supported, supportCount: count ?? 0 } };
 }

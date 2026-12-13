@@ -3,9 +3,11 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  Eye,
   GitMerge,
   Loader2,
   Save,
+  Sparkles,
   UserCheck,
   XCircle,
 } from "lucide-react";
@@ -14,12 +16,14 @@ import {
   adminUpdateComplaintAction,
   assignStaffToComplaintAction,
   mergeDuplicateComplaintAction,
+  revealAnonymousReporterAction,
 } from "@/features/admin/actions";
 import type { StaffWorkloadItem } from "@/server/complaints/queries";
 import {
   ALLOWED_STATUS_TRANSITIONS,
   PRIORITY_LABELS,
   STATUS_LABELS,
+  pickLeastBusyStaff,
 } from "@/lib/workflow/state-machine";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,6 +51,8 @@ interface AdminComplaintActionPanelProps {
   currentStatus: ComplaintStatus;
   currentPriority: ComplaintPriority;
   currentStaffId: string | null;
+  departmentId: string | null;
+  isAnonymous: boolean;
   staffList: StaffWorkloadItem[];
   otherComplaints: Array<{ id: string; ticket_id: string; title: string }>;
 }
@@ -56,6 +62,8 @@ export function AdminComplaintActionPanel({
   currentStatus,
   currentPriority,
   currentStaffId,
+  departmentId,
+  isAnonymous,
   staffList,
   otherComplaints,
 }: AdminComplaintActionPanelProps) {
@@ -68,6 +76,40 @@ export function AdminComplaintActionPanel({
 
   const [rejectOpen, setRejectOpen] = React.useState(false);
   const [rejectReason, setRejectReason] = React.useState("");
+
+  const [revealOpen, setRevealOpen] = React.useState(false);
+  const [revealReason, setRevealReason] = React.useState("");
+  const [revealedIdentity, setRevealedIdentity] = React.useState<{
+    fullName: string;
+    email: string;
+    rollOrEmployeeId: string | null;
+    role: string;
+  } | null>(null);
+
+  const suggestedStaff = React.useMemo(
+    () => pickLeastBusyStaff(staffList, departmentId),
+    [departmentId, staffList]
+  );
+
+  const handleRevealReporter = async () => {
+    setBusy(true);
+    try {
+      const res = await revealAnonymousReporterAction({
+        complaintId,
+        reason: revealReason,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setRevealedIdentity(res.reporter);
+      setRevealOpen(false);
+      setRevealReason("");
+      toast.success("Reporter identity revealed and permanently logged in audit_logs.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const allowedNextStatuses = React.useMemo(() => {
     const validTargets = ALLOWED_STATUS_TRANSITIONS[currentStatus] ?? [];
@@ -192,7 +234,57 @@ export function AdminComplaintActionPanel({
               )}
               {currentStaffId ? "Reassign Technician" : "Assign Technician"}
             </Button>
+            {suggestedStaff ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full text-xs"
+                disabled={busy}
+                onClick={() => {
+                  setStaffId(suggestedStaff.id);
+                  toast.info(
+                    `Suggested least-busy eligible staff: ${suggestedStaff.full_name} (${suggestedStaff.activeCount} active).`
+                  );
+                }}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-brand-blue" />
+                Auto-Suggest: {suggestedStaff.full_name} ({suggestedStaff.activeCount} active)
+              </Button>
+            ) : null}
           </div>
+
+          {/* Explicit Audited Reveal for Anonymous Complaints */}
+          {isAnonymous ? (
+            <div className="space-y-2.5 border-t border-border pt-4">
+              <p className="text-xs font-semibold text-foreground">
+                Anonymous Reporter Protection
+              </p>
+              {revealedIdentity ? (
+                <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-3 text-xs dark:border-amber-900 dark:bg-amber-950/40 space-y-1">
+                  <p className="font-semibold text-foreground">
+                    {revealedIdentity.fullName} ({revealedIdentity.role})
+                  </p>
+                  <p className="text-muted-foreground">{revealedIdentity.email}</p>
+                  <p className="font-mono text-muted-foreground">
+                    ID: {revealedIdentity.rollOrEmployeeId ?? "—"}
+                  </p>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  disabled={busy}
+                  onClick={() => setRevealOpen(true)}
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  Reveal Reporter (Audit Logged)
+                </Button>
+              )}
+            </div>
+          ) : null}
 
           {/* Priority & Status */}
           <div className="space-y-3 border-t border-border pt-4">
@@ -300,6 +392,36 @@ export function AdminComplaintActionPanel({
           ) : null}
         </CardContent>
       </Card>
+
+      <Dialog open={revealOpen} onOpenChange={setRevealOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reveal Anonymous Reporter Identity</DialogTitle>
+            <DialogDescription>
+              This action is permanently recorded in the immutable audit log along with
+              your justification. Only reveal identity for safety or policy investigations.
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            value={revealReason}
+            onChange={(e) => setRevealReason(e.target.value)}
+            placeholder="Mandatory investigative reason (min 10 characters)..."
+            rows={4}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRevealOpen(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy || revealReason.trim().length < 10}
+              onClick={() => void handleRevealReporter()}
+            >
+              {busy ? "Revealing..." : "Reveal & Log Audit"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
         <DialogContent>

@@ -12,6 +12,7 @@ const cspHeader = [
   `img-src 'self' data: blob: ${supabaseOrigin} https://*.supabase.co`,
   "font-src 'self' data:",
   `connect-src 'self' ${supabaseOrigin} ${supabaseWsOrigin} https://*.supabase.co wss://*.supabase.co`,
+  "worker-src 'self'",
   "media-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

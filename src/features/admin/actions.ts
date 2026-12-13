@@ -339,8 +339,9 @@ const createStaffAdminSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   email: z.string().trim().email(),
   password: z.string().min(8).max(72),
-  role: z.enum(["staff", "admin"]),
+  role: z.enum(["staff", "warden", "security", "admin"]),
   departmentId: z.string().uuid().optional().nullable(),
+  hostelBlock: z.string().trim().max(100).optional().nullable(),
   rollOrEmployeeId: z.string().trim().min(2).max(40),
   phone: z.string().trim().max(20).optional(),
 });
@@ -349,8 +350,9 @@ export async function createPrivilegedUserAction(input: {
   fullName: string;
   email: string;
   password: string;
-  role: "staff" | "admin";
+  role: "staff" | "warden" | "security" | "admin";
   departmentId?: string | null;
+  hostelBlock?: string | null;
   rollOrEmployeeId: string;
   phone?: string;
 }) {
@@ -380,22 +382,32 @@ export async function createPrivilegedUserAction(input: {
     return { ok: false, error: authErr?.message ?? "Failed to create auth user." };
   }
 
-  const { error: profErr } = await admin.from("profiles").upsert(
+  const baseProfile = {
+    id: createdAuth.user.id,
+    email: parsed.data.email,
+    full_name: parsed.data.fullName,
+    role: parsed.data.role,
+    requested_role: "student" as const,
+    approval_status: "approved" as const,
+    department_id: parsed.data.departmentId ?? null,
+    roll_or_employee_id: parsed.data.rollOrEmployeeId,
+    phone: parsed.data.phone || null,
+    is_active: true,
+    is_seed: false,
+  };
+
+  let { error: profErr } = await admin.from("profiles").upsert(
     {
-      id: createdAuth.user.id,
-      email: parsed.data.email,
-      full_name: parsed.data.fullName,
-      role: parsed.data.role,
-      requested_role: "student",
-      approval_status: "approved",
-      department_id: parsed.data.departmentId ?? null,
-      roll_or_employee_id: parsed.data.rollOrEmployeeId,
-      phone: parsed.data.phone || null,
-      is_active: true,
-      is_seed: false,
+      ...baseProfile,
+      hostel_block: parsed.data.hostelBlock || null,
     },
     { onConflict: "id" }
   );
+
+  if (profErr && /hostel_block/i.test(profErr.message)) {
+    const retry = await admin.from("profiles").upsert(baseProfile, { onConflict: "id" });
+    profErr = retry.error;
+  }
 
   if (profErr) return { ok: false, error: profErr.message };
 
@@ -408,6 +420,7 @@ export async function createPrivilegedUserAction(input: {
       email: parsed.data.email,
       role: parsed.data.role,
       department_id: parsed.data.departmentId ?? null,
+      hostel_block: parsed.data.hostelBlock ?? null,
     },
   });
 
@@ -477,7 +490,7 @@ export async function adminUpdateUserRoleOrStatusAction(input: {
   const parsed = z
     .object({
       userId: z.string().uuid(),
-      role: z.enum(["student", "faculty", "staff", "admin"]).optional(),
+      role: z.enum(["student", "faculty", "warden", "staff", "security", "admin"]).optional(),
       isActive: z.boolean().optional(),
       departmentId: z.string().uuid().nullable().optional(),
     })
@@ -885,4 +898,75 @@ export async function deleteAnnouncementAction(id: string) {
 
   revalidateAdminAll();
   return { ok: true };
+}
+
+// ============================================================================
+// 5. Explicit Audited Anonymous Reporter Reveal (Admin Only)
+// ============================================================================
+
+export async function revealAnonymousReporterAction(input: {
+  complaintId: string;
+  reason: string;
+}) {
+  const ctx = await requireAdmin();
+  const parsed = z
+    .object({
+      complaintId: z.string().uuid(),
+      reason: z
+        .string()
+        .trim()
+        .min(10, "A clear investigative reason (min 10 characters) is required for audit logging.")
+        .max(500),
+    })
+    .safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      error: parsed.error.issues[0]?.message ?? "Invalid reveal request.",
+    };
+  }
+
+  const admin = createAdminClient();
+  const { data: comp } = await admin
+    .from("complaints")
+    .select("id, ticket_id, reporter_id")
+    .eq("id", parsed.data.complaintId)
+    .maybeSingle();
+
+  if (!comp) {
+    return { ok: false as const, error: "Complaint not found." };
+  }
+
+  const { data: reporter } = await admin
+    .from("profiles")
+    .select("full_name, email, roll_or_employee_id, role")
+    .eq("id", comp.reporter_id)
+    .maybeSingle();
+
+  if (!reporter) {
+    return { ok: false as const, error: "Reporter profile not found." };
+  }
+
+  await writeAuditLog({
+    actorId: ctx.userId,
+    action: "reveal_anonymous_reporter",
+    entityType: "complaint",
+    entityId: comp.id,
+    newData: {
+      ticket_id: comp.ticket_id,
+      reason: parsed.data.reason,
+    },
+  });
+
+  revalidatePath("/admin/audit");
+  return {
+    ok: true as const,
+    reporter: {
+      fullName: reporter.full_name,
+      email: reporter.email,
+      rollOrEmployeeId: reporter.roll_or_employee_id,
+      role: reporter.role,
+    },
+  };
 }

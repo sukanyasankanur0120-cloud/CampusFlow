@@ -9,6 +9,8 @@ import {
   Building2,
   ClipboardList,
   FilePlus2,
+  Home,
+  IdCard,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -16,6 +18,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   QrCode,
+  Search,
+  Shield,
   ShieldCheck,
   User,
   Users,
@@ -23,6 +27,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { getNavItemsForRole, type ModuleIconName } from "@/lib/modules";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -42,50 +47,24 @@ import {
   type NotificationItem,
 } from "@/features/notifications/components/notification-bell";
 import { cn, getInitials } from "@/lib/utils";
-import { ROLE_LABELS, type Profile, type UserRole } from "@/types/domain";
+import { ROLE_LABELS, type Profile } from "@/types/domain";
 
-export interface NavItem {
-  label: string;
-  href: string;
-  icon: LucideIcon;
-  comingSoon?: boolean;
-}
-
-const ROLE_NAV_ITEMS: Record<UserRole, NavItem[]> = {
-  student: [
-    { label: "Dashboard", href: "/student", icon: LayoutDashboard },
-    { label: "Report Issue", href: "/student/report", icon: FilePlus2 },
-    { label: "My Complaints", href: "/student/complaints", icon: ClipboardList },
-    { label: "Scan Location QR", href: "/scan", icon: QrCode },
-    { label: "Notifications", href: "/notifications", icon: Bell },
-    { label: "Profile", href: "/profile", icon: User },
-  ],
-  faculty: [
-    { label: "Dashboard", href: "/faculty", icon: LayoutDashboard },
-    { label: "Report Issue", href: "/faculty/report", icon: FilePlus2 },
-    { label: "Complaints & Dept", href: "/faculty/complaints", icon: ClipboardList },
-    { label: "Dept Analytics", href: "/faculty/analytics", icon: BarChart3 },
-    { label: "Scan Location QR", href: "/scan", icon: QrCode },
-    { label: "Notifications", href: "/notifications", icon: Bell },
-    { label: "Profile", href: "/profile", icon: User },
-  ],
-  staff: [
-    { label: "Workbench", href: "/staff", icon: LayoutDashboard },
-    { label: "Assigned Tasks", href: "/staff/tasks", icon: Wrench },
-    { label: "Scan Location QR", href: "/scan", icon: QrCode },
-    { label: "Notifications", href: "/notifications", icon: Bell },
-    { label: "Profile", href: "/profile", icon: User },
-  ],
-  admin: [
-    { label: "Command Center", href: "/admin", icon: LayoutDashboard },
-    { label: "All Complaints", href: "/admin/complaints", icon: ClipboardList },
-    { label: "Users & Approvals", href: "/admin/users", icon: Users },
-    { label: "Campus & SLA", href: "/admin/campus", icon: Building2 },
-    { label: "QR Studio", href: "/admin/qr", icon: QrCode },
-    { label: "Announcements", href: "/admin/announcements", icon: Megaphone },
-    { label: "Audit Logs", href: "/admin/audit", icon: ShieldCheck },
-    { label: "Analytics & AI", href: "/admin/analytics", icon: BarChart3 },
-  ],
+const ICON_MAP: Partial<Record<ModuleIconName, LucideIcon>> = {
+  LayoutDashboard,
+  ClipboardList,
+  FilePlus2,
+  QrCode,
+  Wrench,
+  Users,
+  Building2,
+  Megaphone,
+  ShieldCheck,
+  BarChart3,
+  Bell,
+  User,
+  IdCard,
+  Shield,
+  Home,
 };
 
 interface AppShellProps {
@@ -112,7 +91,14 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [signingOut, setSigningOut] = React.useState(false);
 
-  const navItems = ROLE_NAV_ITEMS[profile.role];
+  const navItems = React.useMemo(
+    () =>
+      getNavItemsForRole(profile.role).map((item) => ({
+        ...item,
+        IconComponent: ICON_MAP[item.icon] ?? LayoutDashboard,
+      })),
+    [profile.role]
+  );
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -134,10 +120,15 @@ export function AppShell({
   const renderNavLinks = (isMobile = false) => (
     <nav aria-label="Primary navigation" className="flex-1 space-y-1 px-3 py-4">
       {navItems.map((item) => {
-        const Icon = item.icon;
-        const isRootRoleLink = ["/student", "/faculty", "/staff", "/admin"].includes(
-          item.href
-        );
+        const Icon = item.IconComponent;
+        const isRootRoleLink = [
+          "/student",
+          "/faculty",
+          "/warden",
+          "/staff",
+          "/security",
+          "/admin",
+        ].includes(item.href);
         const isActive =
           !item.comingSoon &&
           (isRootRoleLink
@@ -314,6 +305,19 @@ export function AppShell({
                 </span>
               ) : null}
             </div>
+          </div>
+
+          <div className="hidden max-w-xs flex-1 md:block">
+            <button
+              type="button"
+              onClick={() =>
+                toast.info("Global cross-module search activates as Prompt 2/3 modules launch.")
+              }
+              className="flex h-9 w-full items-center gap-2 rounded-lg border border-border bg-secondary/50 px-3 text-xs text-muted-foreground transition-colors hover:bg-secondary cursor-pointer"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="truncate">Search campus modules, tickets, rooms...</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">

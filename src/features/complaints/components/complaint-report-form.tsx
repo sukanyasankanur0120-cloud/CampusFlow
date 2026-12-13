@@ -16,7 +16,10 @@ import {
   Unlock,
 } from "lucide-react";
 import { toast } from "sonner";
-import { submitComplaintAction } from "@/features/complaints/actions";
+import {
+  submitComplaintAction,
+  toggleComplaintSupportAction,
+} from "@/features/complaints/actions";
 import {
   aiSuggestTriageAction,
   findSimilarComplaintsAction,
@@ -87,6 +90,8 @@ export function ComplaintReportForm({
   const [priority, setPriority] = React.useState<ComplaintPriority>("medium");
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
+  const [isAnonymous, setIsAnonymous] = React.useState(false);
+  const [supportedIds, setSupportedIds] = React.useState<Set<string>>(new Set());
   const [files, setFiles] = React.useState<File[]>([]);
   const [previews, setPreviews] = React.useState<string[]>([]);
   const previewsRef = React.useRef<string[]>([]);
@@ -280,6 +285,7 @@ export function ComplaintReportForm({
       fd.set("category", category);
       fd.set("priority", priority);
       fd.set("locationId", locationId);
+      fd.set("isAnonymous", isAnonymous ? "true" : "false");
       if (aiSuggestion) {
         fd.set("aiSuggestedCategory", aiSuggestion.data.category);
         fd.set("aiSuggestedPriority", aiSuggestion.data.priority);
@@ -630,18 +636,73 @@ export function ComplaintReportForm({
               <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-3 text-xs dark:border-amber-900 dark:bg-amber-950/50">
                 <p className="flex items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-200">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  Possible similar open ticket(s) at this location:
+                  Possible similar open ticket(s) at this location — upvote with &quot;Me too&quot; instead of filing a duplicate:
                 </p>
-                <ul className="mt-1.5 space-y-1 text-amber-900/90 dark:text-amber-200/90">
-                  {similarMatches.map((m) => (
-                    <li key={m.id}>
-                      <span className="font-mono font-semibold">{m.ticket_id}</span> —{" "}
-                      {m.title} ({m.likelihood}: {m.reason})
-                    </li>
-                  ))}
+                <ul className="mt-2 space-y-2 text-amber-900/90 dark:text-amber-200/90">
+                  {similarMatches.map((m) => {
+                    const isSupported = supportedIds.has(m.id);
+                    return (
+                      <li
+                        key={m.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200/70 bg-white/60 px-2.5 py-2 dark:border-amber-900/60 dark:bg-slate-900/40"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <span className="font-mono font-semibold">{m.ticket_id}</span> —{" "}
+                          {m.title} ({m.likelihood}: {m.reason})
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={isSupported ? "brand" : "outline"}
+                          onClick={async () => {
+                            const res = await toggleComplaintSupportAction(m.id);
+                            if (!res.ok) {
+                              toast.error(res.error ?? "Could not record support.");
+                              return;
+                            }
+                            setSupportedIds((prev) => {
+                              const next = new Set(prev);
+                              if (res.data?.supported) next.add(m.id);
+                              else next.delete(m.id);
+                              return next;
+                            });
+                            toast.success(
+                              res.data?.supported
+                                ? `Added your "Me too" support to ${m.ticket_id} (${res.data.supportCount} total).`
+                                : `Removed support from ${m.ticket_id}.`
+                            );
+                          }}
+                        >
+                          {isSupported ? "Supported ✓" : "Me too 👍"}
+                        </Button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ) : null}
+
+            {/* Anonymous Reporting Toggle */}
+            <div className="rounded-lg border border-border bg-card p-3">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isAnonymous}
+                  onChange={(e) => setIsAnonymous(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-input accent-brand-blue"
+                />
+                <div className="space-y-0.5 text-xs">
+                  <span className="font-semibold text-foreground">
+                    Submit Anonymously (Hide my identity from staff &amp; standard admin views)
+                  </span>
+                  <p className="text-muted-foreground">
+                    Your name, email, and roll number are masked at the database view layer. Only
+                    an administrator using an explicit, audit-logged &quot;Reveal Reporter&quot;
+                    action with a mandatory reason can inspect it for safety investigations.
+                  </p>
+                </div>
+              </label>
+            </div>
           </div>
         </CardContent>
       </Card>

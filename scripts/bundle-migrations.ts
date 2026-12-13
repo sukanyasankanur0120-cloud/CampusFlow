@@ -13,9 +13,9 @@ const header = `-- =============================================================
 -- CampusFlow — Combined SQL Migrations Bundle
 -- Generated from supabase/migrations/ (${files.length} files)
 -- Safe to run in Supabase Dashboard -> SQL Editor (idempotent)
+-- Note: Not wrapped in a single BEGIN/COMMIT so ALTER TYPE ADD VALUE statements
+-- commit cleanly before subsequent statements reference new enum values.
 -- ============================================================================
-
-BEGIN;
 
 `;
 
@@ -26,7 +26,7 @@ const body = files
   })
   .join("\n");
 
-const footer = `\nCOMMIT;\n`;
+const footer = `\n-- End of CampusFlow migrations bundle\n`;
 
 fs.writeFileSync(outputFile, `${header}${body}${footer}`, "utf8");
 console.log(`Bundled ${files.length} migration files into ${outputFile}`);

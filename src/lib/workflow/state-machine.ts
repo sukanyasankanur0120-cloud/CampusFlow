@@ -276,3 +276,73 @@ export const STATUS_LABELS: Record<ComplaintStatus, string> = {
   rejected: "Rejected",
   reopened: "Reopened",
 };
+
+export interface SupportPriorityThresholds {
+  medium: number;
+  high: number;
+  critical: number;
+}
+
+export const DEFAULT_SUPPORT_THRESHOLDS: SupportPriorityThresholds = {
+  medium: 3,
+  high: 6,
+  critical: 12,
+};
+
+/**
+ * Pure priority auto-bump rule when "Me too" support_count crosses thresholds.
+ * Never downgrades an existing higher priority.
+ */
+export function computeAutoPriorityFromSupport(
+  current: ComplaintPriority,
+  supportCount: number,
+  thresholds: SupportPriorityThresholds = DEFAULT_SUPPORT_THRESHOLDS
+): ComplaintPriority {
+  if (supportCount >= thresholds.critical) return "critical";
+  if (supportCount >= thresholds.high && (current === "low" || current === "medium")) {
+    return "high";
+  }
+  if (supportCount >= thresholds.medium && current === "low") {
+    return "medium";
+  }
+  return current;
+}
+
+const CRITICAL_HAZARD_REGEX =
+  /(fire|smoke|electrical hazard|water near wiring|short circuit|electric shock|gas leak|live wire)/i;
+
+export function isCriticalHazardText(title: string, description: string): boolean {
+  return CRITICAL_HAZARD_REGEX.test(`${title} ${description}`);
+}
+
+export function pickLeastBusyStaff<
+  T extends { id: string; department_id: string | null; activeCount: number },
+>(staffList: T[], preferredDepartmentId: string | null): T | null {
+  if (staffList.length === 0) return null;
+  const deptMatched = preferredDepartmentId
+    ? staffList.filter((s) => s.department_id === preferredDepartmentId)
+    : [];
+  const pool = deptMatched.length > 0 ? deptMatched : staffList;
+  return [...pool].sort((a, b) => a.activeCount - b.activeCount)[0] ?? null;
+}
+
+export function formatSlaCountdown(
+  slaDueAt: string | null,
+  status: ComplaintStatus,
+  now: Date = new Date()
+): { label: string; breached: boolean } | null {
+  if (!slaDueAt || isTerminalStatus(status)) return null;
+  const diffMs = new Date(slaDueAt).getTime() - now.getTime();
+  if (Number.isNaN(diffMs)) return null;
+
+  const absHours = Math.floor(Math.abs(diffMs) / (1000 * 60 * 60));
+  const absMins = Math.floor((Math.abs(diffMs) % (1000 * 60 * 60)) / (1000 * 60));
+  const days = Math.floor(absHours / 24);
+  const remHours = absHours % 24;
+  const span = days > 0 ? `${days}d ${remHours}h` : `${absHours}h ${absMins}m`;
+
+  if (diffMs < 0) {
+    return { label: `Overdue by ${span}`, breached: true };
+  }
+  return { label: `${span} remaining`, breached: false };
+}

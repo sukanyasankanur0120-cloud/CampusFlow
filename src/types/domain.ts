@@ -20,14 +20,18 @@ export type NotificationRecord = Tables<"notifications">;
 export const ROLE_HOME_ROUTES: Record<UserRole, string> = {
   student: "/student",
   faculty: "/faculty",
+  warden: "/warden",
   staff: "/staff",
+  security: "/security",
   admin: "/admin",
 };
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   student: "Student",
   faculty: "Faculty",
+  warden: "Hostel Warden",
   staff: "Operations Staff",
+  security: "Campus Security",
   admin: "Administrator",
 };
 

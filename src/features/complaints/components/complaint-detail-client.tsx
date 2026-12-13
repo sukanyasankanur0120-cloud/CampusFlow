@@ -36,6 +36,7 @@ import {
   canCancelComplaint,
   canReopenWithinWindow,
   canVerifyComplaint,
+  formatSlaCountdown,
 } from "@/lib/workflow/state-machine";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PriorityBadge } from "@/components/shared/priority-badge";
@@ -121,6 +122,7 @@ export function ComplaintDetailClient({
 
   // Lightbox image preview
   const [lightboxUrl, setLightboxUrl] = React.useState<string | null>(null);
+  const slaCountdown = formatSlaCountdown(complaint.sla_due_at, complaint.status);
 
   const handleCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -245,7 +247,18 @@ export function ComplaintDetailClient({
               </Badge>
             ) : null}
             <PriorityBadge priority={complaint.priority} />
-            {complaint.sla_breached ? (
+            {complaint.is_anonymous ? (
+              <Badge variant="secondary">Anonymous Report</Badge>
+            ) : null}
+            {complaint.support_count > 0 ? (
+              <Badge variant="outline">{complaint.support_count} Me Too</Badge>
+            ) : null}
+            {slaCountdown ? (
+              <Badge variant={slaCountdown.breached ? "danger" : "info"}>
+                <Clock className="h-3 w-3" />
+                {slaCountdown.label}
+              </Badge>
+            ) : complaint.sla_breached ? (
               <Badge variant="danger">
                 <AlertTriangle className="h-3 w-3" />
                 SLA Overdue
@@ -327,10 +340,54 @@ export function ComplaintDetailClient({
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <ImageIcon className="h-4 w-4 text-brand-blue" />
-                  Photo Documentation
+                  {detail.evidenceImages.length > 0 && detail.resolutionImages.length > 0
+                    ? "Before & After Photo Comparison"
+                    : "Photo Documentation"}
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
+                {detail.evidenceImages.length > 0 && detail.resolutionImages.length > 0 ? (
+                  <div className="grid gap-4 rounded-xl border border-border bg-secondary/25 p-3.5 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Badge variant="secondary">Before (Reporter Evidence)</Badge>
+                      {detail.evidenceImages[0]?.signedUrl ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLightboxUrl(detail.evidenceImages[0]!.signedUrl!)
+                          }
+                          className="block w-full overflow-hidden rounded-lg border border-border cursor-pointer"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={detail.evidenceImages[0].signedUrl}
+                            alt="Before repair"
+                            className="aspect-video w-full object-cover"
+                          />
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="space-y-1.5">
+                      <Badge variant="success">After (Resolution Proof)</Badge>
+                      {detail.resolutionImages[0]?.signedUrl ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLightboxUrl(detail.resolutionImages[0]!.signedUrl!)
+                          }
+                          className="block w-full overflow-hidden rounded-lg border border-emerald-400 cursor-pointer"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={detail.resolutionImages[0].signedUrl}
+                            alt="After repair"
+                            className="aspect-video w-full object-cover"
+                          />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
                 {detail.evidenceImages.length > 0 ? (
                   <div className="space-y-2">
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">

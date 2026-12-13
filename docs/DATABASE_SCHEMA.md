@@ -209,7 +209,7 @@ erDiagram
 ```
 
 ## 2. PostgreSQL Enums
-- `user_role`: `'student' | 'faculty' | 'staff' | 'admin'`
+- `user_role`: `'student' | 'faculty' | 'warden' | 'staff' | 'security' | 'admin'`
 - `approval_status`: `'approved' | 'pending' | 'rejected'`
 - `location_type`: `'classroom' | 'lab' | 'hostel' | 'library' | 'canteen' | 'washroom' | 'parking' | 'auditorium' | 'office' | 'corridor' | 'sports' | 'other'`
 - `complaint_category`: `'electrical' | 'plumbing' | 'it_network' | 'cleanliness' | 'furniture' | 'hvac' | 'safety_security' | 'hostel' | 'academic_infra' | 'other'`
@@ -233,6 +233,8 @@ erDiagram
 | `trg_comments_notify` | `public.comments` | `AFTER INSERT` | Notifies complaint reporter (for public comments) and active assignee when someone else comments. |
 | `trg_status_history_immutable` | `public.status_history` | `BEFORE UPDATE OR DELETE` | Raises exception (`42501`) enforcing append-only integrity. |
 | `trg_audit_logs_immutable` | `public.audit_logs` | `BEFORE UPDATE OR DELETE` | Raises exception (`42501`) enforcing append-only integrity. |
+| `trg_complaint_supports_sync` | `public.complaint_supports` | `AFTER INSERT OR DELETE` | Maintains `complaints.support_count` and auto-bumps priority when thresholds in `app_settings` (`3 / 6 / 12`) are crossed. |
+| `trg_complaints_auto_critical_hazard` | `public.complaints` | `BEFORE INSERT` | Detects fire/electrical hazard/water near wiring keywords and elevates priority to `critical` with a 2-hour SLA. |
 
 ## 4. Indexing Strategy
 - **Every foreign key column** has a dedicated B-tree index to prevent sequential scans on joins and `ON DELETE` cascades.
@@ -248,6 +250,10 @@ erDiagram
 3. `supabase/migrations/0003_indexes.sql`
 4. `supabase/migrations/0004_functions_and_triggers.sql`
 5. `supabase/migrations/0005_rls_policies.sql`
+6. `supabase/migrations/0006_storage_buckets_and_policies.sql`
+7. `supabase/migrations/0007_realtime_and_workflow_enhancements.sql`
+8. `supabase/migrations/0008_analytics_and_ai_trgm.sql`
+9. `supabase/migrations/0009_unified_platform_core.sql` — adds `warden` & `security` roles, `profiles.hostel_block`, `profiles.campus_id_token`, `complaints.is_anonymous`, `complaints.support_count`, `complaints.sla_escalated_at`, `complaint_supports`, `app_settings`, `v_complaints_safe` (security_invoker view masking anonymous reporters), `escalate_breached_slas()` + optional `pg_cron` schedule.
 6. `supabase/migrations/0006_storage_buckets_and_policies.sql`
 7. `supabase/migrations/0007_realtime_and_workflow_enhancements.sql` (Supabase Realtime publications for `notifications`, `complaints`, `assignments`, `comments`, `announcements`; reporter cancel & department-faculty verification RLS update; announcement fanout trigger)
 8. `supabase/migrations/0008_analytics_pg_trgm.sql` (`pg_trgm` extension + GIN trigram indexes on `complaints.title`/`description`, composite analytics indexes, `v_recurring_problems` SQL view, `find_similar_open_complaints()` RPC)

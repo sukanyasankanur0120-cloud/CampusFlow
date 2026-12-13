@@ -7,7 +7,9 @@ CampusFlow is a production-style full-stack campus complaint and facility operat
 ---
 
 ## Key Capabilities
-- **4 Role-Scoped Portals**: Student, Faculty (admin-approved, department-scoped), Operations Staff (assignment-only), and Campus Administrator — enforced via Next.js 16 Proxy, server guards, and PostgreSQL RLS on all 14 tables + 3 private/public Storage buckets.
+- **6 Role-Scoped Portals (Registry-Driven)**: Student, Faculty (admin-approved, department-scoped), Hostel Warden (block-scoped), Operations Staff (assignment-only), Campus Security (Digital ID verification, isolated from complaints), and Campus Administrator — enforced via Next.js 16 Proxy, server guards, and PostgreSQL RLS on all 16 tables + 3 Storage buckets.
+- **Digital Campus ID (`/id` & `/api/id/verify`)**: Every authenticated user gets a verifiable campus ID card with an HMAC-SHA256 signed 5-minute QR token (`APP_SECRET`), live countdown, and audited verification endpoint for staff, wardens, security, and admins.
+- **Anonymous Reporting & Crowd Support ("Me Too")**: Students/faculty can file anonymous complaints whose reporter identity is masked at both SQL view (`v_complaints_safe`) and server query layers (revealable only via an audited admin action with mandatory reason), plus one-click "Me too" upvoting with automatic priority escalation thresholds and critical hazard auto-elevation.
 - **QR Smart Reporting**: Cryptographically random opaque QR tokens (`/r/[token]`), downloadable 512px PNGs, printable A4 poster sheets (`/admin/qr/print`), in-app camera scanner (`/scan`) with manual room-code fallback, and scan count tracking.
 - **Accountable 10-State Workflow**: Auto-generated `CF-YYYY-NNNNNN` ticket IDs, priority + category SLA deadlines, client-side photo compression (up to 4 photos), `localStorage` draft autosave, mandatory resolution proof photos, 7-day reopen window, 1–5 star verification feedback, and append-only `status_history` & `audit_logs`.
 - **Operations Analytics & Exports**: Server-aggregated Recharts dashboards (Admin campus-wide & Faculty department-scoped) covering volume over time, status/category/priority breakdowns, backlog aging (`0-2d`, `3-7d`, `8-14d`, `15d+`), peak hours/weekdays, satisfaction trend, department & staff performance, location hotspots, chronic **Recurring Problems (3+ in 30d)**, formula-safe CSV exports, and print-ready PDF reports.
@@ -36,9 +38,10 @@ CampusFlow is a production-style full-stack campus complaint and facility operat
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase publishable/anon key
    - `SUPABASE_SERVICE_ROLE_KEY` — Server-only secret/service-role key (never exposed to browser)
    - `GEMINI_API_KEY` — Optional server-only Gemini API key (app works fully without it via fallback)
+   - `APP_SECRET` — Server-only random 32+ character secret used to HMAC-sign Digital Campus ID tokens (`/id` & `/api/id/verify`)
    - `NEXT_PUBLIC_APP_URL` — `http://localhost:3000` (or production URL)
 4. **Apply SQL migrations in Supabase**
-   Open your Supabase Dashboard → **SQL Editor**, paste the entire contents of [`supabase/all_migrations.sql`](supabase/all_migrations.sql) (migrations `0001`–`0008`), and click **Run**.
+   Open your Supabase Dashboard → **SQL Editor**, paste the entire contents of [`supabase/all_migrations.sql`](supabase/all_migrations.sql) (migrations `0001`–`0009`), and click **Run**.
 5. **Seed development data** (`is_seed = true`)
    ```bash
    npm run seed
@@ -85,6 +88,8 @@ CampusFlow is a production-style full-stack campus complaint and facility operat
 | **Admin** | `admin@campusflow.edu` | Dr. Arvind Kulkarni | Estate & Facilities Maintenance |
 | **Faculty** | `faculty.cse@campusflow.edu` | Prof. Meera Nair | Computer Science & Engineering |
 | **Faculty** | `faculty.ece@campusflow.edu` | Prof. Rajeshwar Rao | Electronics & Communication |
+| **Warden** | `warden.hostelA@campusflow.edu` | Mr. Prakash Joshi | Hostel Block A (Boys) |
+| **Security** | `security.gate@campusflow.edu` | Inspector Vikram Singh | Housekeeping & Campus Security |
 | **Staff** | `staff.maint@campusflow.edu` | Suresh Verma | Estate & Facilities Maintenance |
 | **Staff** | `staff.it@campusflow.edu` | Kavita Deshmukh | IT & Campus Network |
 | **Staff** | `staff.hk@campusflow.edu` | Ramesh Yadav | Housekeeping & Campus Security |
@@ -93,6 +98,9 @@ CampusFlow is a production-style full-stack campus complaint and facility operat
 | **Student** | `student3@campusflow.edu` | Rohan Iyer (`23ECE022`) | Electronics & Communication |
 | **Student** | `student4@campusflow.edu` | Ananya Krishnan (`24CSE045`) | Computer Science & Engineering |
 | **Student** | `student5@campusflow.edu` | Kabir Menon (`24ECE067`) | Electronics & Communication |
+| **Student** | `student6@campusflow.edu` | Neha Deshpande (`24CSE078`) | Computer Science & Engineering |
+| **Student** | `student7@campusflow.edu` | Siddharth Kulkarni (`25ECE019`) | Electronics & Communication |
+| **Student** | `student8@campusflow.edu` | Ishita Banerjee (`25CSE033`) | Computer Science & Engineering |
 
 ---
 

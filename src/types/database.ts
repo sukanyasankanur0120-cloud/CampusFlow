@@ -9,6 +9,57 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      app_settings: {
+        Row: {
+          created_at: string;
+          description: string | null;
+          key: string;
+          updated_at: string;
+          updated_by: string | null;
+          value: Json;
+        };
+        Insert: {
+          created_at?: string;
+          description?: string | null;
+          key: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          value: Json;
+        };
+        Update: {
+          created_at?: string;
+          description?: string | null;
+          key?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          value?: Json;
+        };
+        Relationships: [];
+      };
+      complaint_supports: {
+        Row: {
+          complaint_id: string;
+          created_at: string;
+          id: string;
+          is_seed: boolean;
+          user_id: string;
+        };
+        Insert: {
+          complaint_id: string;
+          created_at?: string;
+          id?: string;
+          is_seed?: boolean;
+          user_id: string;
+        };
+        Update: {
+          complaint_id?: string;
+          created_at?: string;
+          id?: string;
+          is_seed?: boolean;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       announcements: {
         Row: {
           body: string;
@@ -351,13 +402,16 @@ export type Database = {
           description: string;
           duplicate_of: string | null;
           id: string;
+          is_anonymous?: boolean;
           is_seed: boolean;
           location_id: string;
           priority: Database["public"]["Enums"]["complaint_priority"];
           reporter_id: string;
           resolved_at: string | null;
           sla_due_at: string | null;
+          sla_escalated_at?: string | null;
           status: Database["public"]["Enums"]["complaint_status"];
+          support_count?: number;
           ticket_id: string;
           title: string;
           updated_at: string;
@@ -371,13 +425,16 @@ export type Database = {
           description: string;
           duplicate_of?: string | null;
           id?: string;
+          is_anonymous?: boolean;
           is_seed?: boolean;
           location_id: string;
           priority?: Database["public"]["Enums"]["complaint_priority"];
           reporter_id: string;
           resolved_at?: string | null;
           sla_due_at?: string | null;
+          sla_escalated_at?: string | null;
           status?: Database["public"]["Enums"]["complaint_status"];
+          support_count?: number;
           ticket_id?: string;
           title: string;
           updated_at?: string;
@@ -391,13 +448,16 @@ export type Database = {
           description?: string;
           duplicate_of?: string | null;
           id?: string;
+          is_anonymous?: boolean;
           is_seed?: boolean;
           location_id?: string;
           priority?: Database["public"]["Enums"]["complaint_priority"];
           reporter_id?: string;
           resolved_at?: string | null;
           sla_due_at?: string | null;
+          sla_escalated_at?: string | null;
           status?: Database["public"]["Enums"]["complaint_status"];
+          support_count?: number;
           ticket_id?: string;
           title?: string;
           updated_at?: string;
@@ -634,10 +694,12 @@ export type Database = {
         Row: {
           approval_status: Database["public"]["Enums"]["approval_status"];
           avatar_url: string | null;
+          campus_id_token?: string | null;
           created_at: string;
           department_id: string | null;
           email: string;
           full_name: string;
+          hostel_block?: string | null;
           id: string;
           is_active: boolean;
           is_seed: boolean;
@@ -650,10 +712,12 @@ export type Database = {
         Insert: {
           approval_status?: Database["public"]["Enums"]["approval_status"];
           avatar_url?: string | null;
+          campus_id_token?: string | null;
           created_at?: string;
           department_id?: string | null;
           email: string;
           full_name: string;
+          hostel_block?: string | null;
           id: string;
           is_active?: boolean;
           is_seed?: boolean;
@@ -666,10 +730,12 @@ export type Database = {
         Update: {
           approval_status?: Database["public"]["Enums"]["approval_status"];
           avatar_url?: string | null;
+          campus_id_token?: string | null;
           created_at?: string;
           department_id?: string | null;
           email?: string;
           full_name?: string;
+          hostel_block?: string | null;
           id?: string;
           is_active?: boolean;
           is_seed?: boolean;
@@ -881,7 +947,7 @@ export type Database = {
         | "sla_warning"
         | "feedback_received"
         | "account_approved";
-      user_role: "student" | "faculty" | "staff" | "admin";
+      user_role: "student" | "faculty" | "warden" | "staff" | "security" | "admin";
     };
     CompositeTypes: {
       [_ in never]: never;

@@ -5,9 +5,9 @@
  * Seeds:
  *  - 6 campus departments
  *  - 10 complaint categories with default routing & SLAs
- *  - 25 realistic campus locations + active QR codes
- *  - 11 auth users & profiles (1 admin, 2 faculty, 3 staff, 5 students)
- *  - 60 realistic complaints distributed across the past 90 days with varied
+ *  - 30 realistic campus locations + active QR codes
+ *  - 16 auth users & profiles (1 admin, 2 faculty, 1 warden, 3 staff, 1 security, 8 students)
+ *  - 80 realistic complaints distributed across the past 90 days with varied
  *    statuses, assignments, comments, feedback, announcements, and audit logs
  *
  * All seeded records are tagged with `is_seed = true` and are safe to re-run
@@ -193,6 +193,11 @@ const LOCATIONS: Array<{
   { code: "PARK-N-BIKE", name: "North Gate Two-Wheeler Parking", building: "North Gate", floor: "Outdoor", room: "Zone-B1", type: "parking", deptCode: "HKSEC" },
   { code: "PARK-S-CAR", name: "Faculty & Visitor Parking Lot", building: "South Gate", floor: "Outdoor", room: "Zone-S2", type: "parking", deptCode: "HKSEC" },
   { code: "SPT-G-COURT", name: "Indoor Badminton Court", building: "Sports Complex", floor: "Ground Floor", room: "Court-02", type: "sports", deptCode: "MAINT" },
+  { code: "GATE-MAIN-01", name: "Main Campus Gate — Security Booth", building: "Main Gate", floor: "Ground Floor", room: "Gate-01", type: "other", deptCode: "HKSEC" },
+  { code: "GATE-SOUTH-02", name: "South Gate — Pedestrian Entry", building: "South Gate", floor: "Ground Floor", room: "Gate-02", type: "other", deptCode: "HKSEC" },
+  { code: "GRND-MAIN-01", name: "Central Athletics & Football Ground", building: "Sports Ground", floor: "Outdoor", room: "Field-A", type: "sports", deptCode: "MAINT" },
+  { code: "HC1-F1-R104", name: "Hostel Block C — Wing 1", building: "Hostel Block C (PG)", floor: "1st Floor", room: "Room-104", type: "hostel", deptCode: "HOSTEL" },
+  { code: "ADM-G-LOBBY", name: "Administration Block — Reception Lobby", building: "Admin Block", floor: "Ground Floor", room: "Lobby-01", type: "office", deptCode: "MAINT" },
 ];
 
 const SEED_USERS: Array<{
@@ -202,6 +207,7 @@ const SEED_USERS: Array<{
   deptCode: string;
   roll_or_employee_id: string;
   phone: string;
+  hostel_block?: string | null;
 }> = [
   // 1 Admin
   {
@@ -254,7 +260,26 @@ const SEED_USERS: Array<{
     roll_or_employee_id: "STF-HK-203",
     phone: "+91-9800000023",
   },
-  // 5 Students
+  // 1 Warden
+  {
+    email: "warden.hostelA@campusflow.edu",
+    full_name: "Mr. Prakash Joshi",
+    role: "warden",
+    deptCode: "HOSTEL",
+    roll_or_employee_id: "WRD-HA-01",
+    phone: "+91-9800000015",
+    hostel_block: "Hostel Block A (Boys)",
+  },
+  // 1 Security Officer
+  {
+    email: "security.gate@campusflow.edu",
+    full_name: "Inspector Vikram Singh",
+    role: "security",
+    deptCode: "HKSEC",
+    roll_or_employee_id: "SEC-MG-01",
+    phone: "+91-9800000031",
+  },
+  // 8 Students
   {
     email: "student1@campusflow.edu",
     full_name: "Aarav Sharma",
@@ -262,6 +287,7 @@ const SEED_USERS: Array<{
     deptCode: "CSE",
     roll_or_employee_id: "23CSE001",
     phone: "+91-9800000101",
+    hostel_block: "Hostel Block A (Boys)",
   },
   {
     email: "student2@campusflow.edu",
@@ -270,6 +296,7 @@ const SEED_USERS: Array<{
     deptCode: "CSE",
     roll_or_employee_id: "23CSE014",
     phone: "+91-9800000102",
+    hostel_block: "Hostel Block B (Girls)",
   },
   {
     email: "student3@campusflow.edu",
@@ -278,6 +305,7 @@ const SEED_USERS: Array<{
     deptCode: "ECE",
     roll_or_employee_id: "23ECE022",
     phone: "+91-9800000103",
+    hostel_block: "Hostel Block A (Boys)",
   },
   {
     email: "student4@campusflow.edu",
@@ -286,6 +314,7 @@ const SEED_USERS: Array<{
     deptCode: "CSE",
     roll_or_employee_id: "24CSE045",
     phone: "+91-9800000104",
+    hostel_block: "Hostel Block B (Girls)",
   },
   {
     email: "student5@campusflow.edu",
@@ -294,6 +323,34 @@ const SEED_USERS: Array<{
     deptCode: "ECE",
     roll_or_employee_id: "24ECE067",
     phone: "+91-9800000105",
+    hostel_block: "Hostel Block A (Boys)",
+  },
+  {
+    email: "student6@campusflow.edu",
+    full_name: "Neha Deshpande",
+    role: "student",
+    deptCode: "CSE",
+    roll_or_employee_id: "24CSE078",
+    phone: "+91-9800000106",
+    hostel_block: "Hostel Block B (Girls)",
+  },
+  {
+    email: "student7@campusflow.edu",
+    full_name: "Siddharth Kulkarni",
+    role: "student",
+    deptCode: "ECE",
+    roll_or_employee_id: "25ECE019",
+    phone: "+91-9800000107",
+    hostel_block: "Hostel Block A (Boys)",
+  },
+  {
+    email: "student8@campusflow.edu",
+    full_name: "Ishita Banerjee",
+    role: "student",
+    deptCode: "CSE",
+    roll_or_employee_id: "25CSE033",
+    phone: "+91-9800000108",
+    hostel_block: "Hostel Block C (PG)",
   },
 ];
 
@@ -594,28 +651,41 @@ async function seed() {
     }
 
     // Promote/sync profile using service_role (bypasses trigger since auth.uid() is NULL)
-    const { error: profileError } = await supabase
-      .from("profiles")
-      .upsert(
-        {
-          id: authUser.id,
-          email: u.email,
-          role: u.role,
-          requested_role: u.role === "faculty" ? "faculty" : "student",
-          approval_status: "approved",
-          department_id: deptId,
-          full_name: u.full_name,
-          roll_or_employee_id: u.roll_or_employee_id,
-          phone: u.phone,
-          is_active: true,
-          is_seed: true,
-        },
-        { onConflict: "id" }
+    const baseProfile = {
+      id: authUser.id,
+      email: u.email,
+      role: u.role,
+      requested_role: u.role === "faculty" ? ("faculty" as const) : ("student" as const),
+      approval_status: "approved" as const,
+      department_id: deptId,
+      full_name: u.full_name,
+      roll_or_employee_id: u.roll_or_employee_id,
+      phone: u.phone,
+      is_active: true,
+      is_seed: true,
+    };
+
+    let { error: profileError } = await supabase.from("profiles").upsert(
+      {
+        ...baseProfile,
+        hostel_block: u.hostel_block ?? null,
+      },
+      { onConflict: "id" }
+    );
+    if (profileError && /hostel_block/i.test(profileError.message)) {
+      const retry = await supabase.from("profiles").upsert(baseProfile, { onConflict: "id" });
+      profileError = retry.error;
+    }
+    if (profileError && /invalid input value for enum user_role/i.test(profileError.message)) {
+      console.warn(
+        `⚠ Skipping ${u.email} (${u.role}): apply migration 0009_unified_platform_core.sql first.`
       );
+      continue;
+    }
     if (profileError) throw new Error(`Upsert profile ${u.email}: ${profileError.message}`);
     userMap.set(u.email, authUser.id);
   }
-  console.log(`✓ Upserted ${userMap.size} seeded accounts (1 admin, 2 faculty, 3 staff, 5 students)`);
+  console.log(`✓ Upserted ${userMap.size} seeded accounts (up to 6 roles: admin, faculty, warden, staff, security, students)`);
 
   const adminId = userMap.get("admin@campusflow.edu")!;
 
@@ -639,14 +709,15 @@ async function seed() {
   }
   console.log(`✓ Upserted ${qrCount} active location QR codes`);
 
-  // 6. Seed ~60 complaints spread over 90 days (idempotent check)
+  // 6. Seed ~80 complaints spread over 90 days (idempotent check)
+  const TARGET_SEED_COMPLAINTS = 80;
   const { count: existingSeedComplaints, error: countErr } = await supabase
     .from("complaints")
     .select("id", { count: "exact", head: true })
     .eq("is_seed", true);
   if (countErr) throw countErr;
 
-  if ((existingSeedComplaints ?? 0) >= 60) {
+  if ((existingSeedComplaints ?? 0) >= TARGET_SEED_COMPLAINTS) {
     console.log(`✓ Found ${existingSeedComplaints} existing seeded complaints — skipping duplicate creation`);
   } else {
     const reporters = [
@@ -655,12 +726,15 @@ async function seed() {
       userMap.get("student3@campusflow.edu")!,
       userMap.get("student4@campusflow.edu")!,
       userMap.get("student5@campusflow.edu")!,
+      userMap.get("student6@campusflow.edu"),
+      userMap.get("student7@campusflow.edu"),
+      userMap.get("student8@campusflow.edu"),
       userMap.get("faculty.cse@campusflow.edu")!,
       userMap.get("faculty.ece@campusflow.edu")!,
-    ];
+    ].filter((id): id is string => Boolean(id));
 
     const nowMs = Date.now();
-    const totalToCreate = 60 - (existingSeedComplaints ?? 0);
+    const totalToCreate = TARGET_SEED_COMPLAINTS - (existingSeedComplaints ?? 0);
 
     for (let i = 0; i < totalToCreate; i += 1) {
       const idx = (existingSeedComplaints ?? 0) + i;
@@ -671,7 +745,7 @@ async function seed() {
       const targetStatus = STATUS_DISTRIBUTION[idx % STATUS_DISTRIBUTION.length]!;
 
       // Spread evenly across last 90 days
-      const daysAgo = Math.floor((idx / 60) * 89) + 1;
+      const daysAgo = Math.floor((idx / TARGET_SEED_COMPLAINTS) * 89) + 1;
       const createdAt = new Date(nowMs - daysAgo * 24 * 60 * 60 * 1000 - (idx % 12) * 3600 * 1000);
       const isResolvedStage = ["resolved", "verified", "closed"].includes(targetStatus);
       const resolvedAt = isResolvedStage
@@ -807,7 +881,7 @@ async function seed() {
     actor_id: adminId,
     action: "seed_initialized",
     entity_type: "system",
-    new_data: { departments: 6, locations: 25, users: 11, complaints: 60 },
+    new_data: { departments: 6, locations: locationMap.size, users: userMap.size, complaints: TARGET_SEED_COMPLAINTS },
     is_seed: true,
   });
 
