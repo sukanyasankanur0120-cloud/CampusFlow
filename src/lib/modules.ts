@@ -209,12 +209,19 @@ export const MODULE_REGISTRY: PlatformModule[] = [
   {
     id: "room-booking",
     name: "Room & Lab Booking",
-    description: "Conflict-free classroom/lab reservations and timetable view.",
+    description: "Conflict-free classroom/lab reservations, timetable CSV import, and Free Room Finder.",
     phase: "prompt2",
     icon: "DoorOpen",
     allowedRoles: ["student", "faculty", "admin"],
     routes: ["/bookings"],
-    navItems: [],
+    navItems: [
+      {
+        label: "Room Booking",
+        href: "/bookings",
+        icon: "DoorOpen",
+        roles: ["student", "faculty", "admin"],
+      },
+    ],
   },
   {
     id: "gate-pass",
