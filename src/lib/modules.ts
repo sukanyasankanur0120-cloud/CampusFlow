@@ -192,12 +192,19 @@ export const MODULE_REGISTRY: PlatformModule[] = [
   {
     id: "events-clubs",
     name: "Events & Clubs",
-    description: "Campus clubs, event RSVPs, and Digital ID check-in.",
+    description: "Campus clubs, event RSVPs with waitlist auto-promotion, QR tickets, and Digital ID check-in.",
     phase: "prompt2",
     icon: "CalendarDays",
-    allowedRoles: ["student", "faculty", "admin"],
-    routes: ["/events"],
-    navItems: [],
+    allowedRoles: ["student", "faculty", "warden", "staff", "security", "admin"],
+    routes: ["/events", "/api/events/export"],
+    navItems: [
+      {
+        label: "Events & Clubs",
+        href: "/events",
+        icon: "CalendarDays",
+        roles: ["student", "faculty", "warden", "security", "admin"],
+      },
+    ],
   },
   {
     id: "room-booking",

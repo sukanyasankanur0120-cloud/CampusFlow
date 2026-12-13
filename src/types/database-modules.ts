@@ -188,4 +188,178 @@ export type ModuleTables = {
     };
     Relationships: [];
   };
+  // Module B: Events & Clubs Hub (0011)
+  clubs: {
+    Row: {
+      id: string;
+      name: string;
+      slug: string;
+      description: string;
+      category: string;
+      faculty_advisor_id: string | null;
+      is_active: boolean;
+      is_seed: boolean;
+      created_at: string;
+      updated_at: string;
+    };
+    Insert: {
+      id?: string;
+      name: string;
+      slug: string;
+      description?: string;
+      category?: string;
+      faculty_advisor_id?: string | null;
+      is_active?: boolean;
+      is_seed?: boolean;
+    };
+    Update: {
+      name?: string;
+      description?: string;
+      category?: string;
+      is_active?: boolean;
+    };
+    Relationships: [];
+  };
+  club_members: {
+    Row: {
+      id: string;
+      club_id: string;
+      user_id: string;
+      role: "organizer" | "member";
+      is_seed: boolean;
+      created_at: string;
+    };
+    Insert: {
+      id?: string;
+      club_id: string;
+      user_id: string;
+      role?: "organizer" | "member";
+      is_seed?: boolean;
+    };
+    Update: {
+      role?: "organizer" | "member";
+    };
+    Relationships: [];
+  };
+  events: {
+    Row: {
+      id: string;
+      club_id: string | null;
+      title: string;
+      description: string;
+      banner_url: string | null;
+      location_id: string | null;
+      venue_text: string;
+      starts_at: string;
+      ends_at: string;
+      capacity: number;
+      status: "draft" | "published" | "cancelled";
+      requires_admin_approval: boolean;
+      approved_by: string | null;
+      created_by: string;
+      is_seed: boolean;
+      created_at: string;
+      updated_at: string;
+    };
+    Insert: {
+      id?: string;
+      club_id?: string | null;
+      title: string;
+      description?: string;
+      banner_url?: string | null;
+      location_id?: string | null;
+      venue_text?: string;
+      starts_at: string;
+      ends_at: string;
+      capacity: number;
+      status?: "draft" | "published" | "cancelled";
+      requires_admin_approval?: boolean;
+      approved_by?: string | null;
+      created_by: string;
+      is_seed?: boolean;
+    };
+    Update: {
+      title?: string;
+      description?: string;
+      status?: "draft" | "published" | "cancelled";
+      capacity?: number;
+      approved_by?: string | null;
+    };
+    Relationships: [];
+  };
+  event_rsvps: {
+    Row: {
+      id: string;
+      event_id: string;
+      user_id: string;
+      status: "confirmed" | "waitlisted" | "cancelled";
+      waitlist_position: number | null;
+      is_seed: boolean;
+      created_at: string;
+      updated_at: string;
+    };
+    Insert: {
+      id?: string;
+      event_id: string;
+      user_id: string;
+      status?: "confirmed" | "waitlisted" | "cancelled";
+      waitlist_position?: number | null;
+      is_seed?: boolean;
+    };
+    Update: {
+      status?: "confirmed" | "waitlisted" | "cancelled";
+      waitlist_position?: number | null;
+    };
+    Relationships: [];
+  };
+  event_tickets: {
+    Row: {
+      id: string;
+      event_id: string;
+      rsvp_id: string;
+      user_id: string;
+      qr_token: string;
+      is_active: boolean;
+      is_seed: boolean;
+      created_at: string;
+    };
+    Insert: {
+      id?: string;
+      event_id: string;
+      rsvp_id: string;
+      user_id: string;
+      qr_token: string;
+      is_active?: boolean;
+      is_seed?: boolean;
+    };
+    Update: {
+      is_active?: boolean;
+    };
+    Relationships: [];
+  };
+  event_checkins: {
+    Row: {
+      id: string;
+      event_id: string;
+      user_id: string;
+      ticket_id: string | null;
+      checked_in_by: string;
+      method: "event_ticket" | "digital_id";
+      checked_in_at: string;
+      is_seed: boolean;
+    };
+    Insert: {
+      id?: string;
+      event_id: string;
+      user_id: string;
+      ticket_id?: string | null;
+      checked_in_by: string;
+      method?: "event_ticket" | "digital_id";
+      is_seed?: boolean;
+    };
+    Update: {
+      method?: "event_ticket" | "digital_id";
+    };
+    Relationships: [];
+  };
 };
