@@ -49,6 +49,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import {
+  SosResponderLiveBanner,
+  SosTopbarButton,
+} from "@/modules/sos/components/sos-trigger-button";
+import {
   NotificationBell,
   type NotificationItem,
 } from "@/features/notifications/components/notification-bell";
@@ -295,6 +299,7 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
+        <SosResponderLiveBanner role={profile.role} />
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur-xs sm:px-6 print:hidden">
           <div className="flex items-center gap-3">
             <Button
@@ -333,6 +338,7 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
+            <SosTopbarButton role={profile.role} />
             <NotificationBell
               userId={profile.id}
               userRole={profile.role}

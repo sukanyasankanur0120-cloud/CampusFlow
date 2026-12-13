@@ -266,12 +266,19 @@ export const MODULE_REGISTRY: PlatformModule[] = [
   {
     id: "emergency-sos",
     name: "Emergency SOS",
-    description: "One-tap campus emergency alerts routed live to Security & Admin.",
+    description: "Hold-to-confirm campus emergency alerts routed live to Security, Admin & Wardens.",
     phase: "prompt2",
     icon: "Siren",
     allowedRoles: ["student", "faculty", "warden", "staff", "security", "admin"],
     routes: ["/sos"],
-    navItems: [],
+    navItems: [
+      {
+        label: "Emergency SOS",
+        href: "/sos",
+        icon: "Siren",
+        roles: ["student", "faculty", "warden", "staff", "security", "admin"],
+      },
+    ],
   },
   {
     id: "community-hub",

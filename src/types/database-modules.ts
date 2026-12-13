@@ -715,4 +715,70 @@ export type ModuleTables = {
     };
     Relationships: [];
   };
+  // Module F: Emergency SOS (0015)
+  sos_events: {
+    Row: {
+      id: string;
+      user_id: string;
+      status: "triggered" | "acknowledged" | "responding" | "resolved" | "cancelled" | "false_alarm";
+      building_label: string;
+      initial_lat: number | null;
+      initial_lng: number | null;
+      live_lat: number | null;
+      live_lng: number | null;
+      message: string;
+      responder_id: string | null;
+      is_false_alarm: boolean;
+      resolved_at: string | null;
+      is_seed: boolean;
+      created_at: string;
+      updated_at: string;
+    };
+    Insert: {
+      id?: string;
+      user_id: string;
+      status?: "triggered" | "acknowledged" | "responding" | "resolved" | "cancelled" | "false_alarm";
+      building_label?: string;
+      initial_lat?: number | null;
+      initial_lng?: number | null;
+      live_lat?: number | null;
+      live_lng?: number | null;
+      message?: string;
+      responder_id?: string | null;
+      is_false_alarm?: boolean;
+      is_seed?: boolean;
+    };
+    Update: {
+      status?: "triggered" | "acknowledged" | "responding" | "resolved" | "cancelled" | "false_alarm";
+      live_lat?: number | null;
+      live_lng?: number | null;
+      responder_id?: string | null;
+      is_false_alarm?: boolean;
+      resolved_at?: string | null;
+    };
+    Relationships: [];
+  };
+  sos_response_logs: {
+    Row: {
+      id: string;
+      sos_event_id: string;
+      actor_id: string;
+      action: string;
+      note: string;
+      is_seed: boolean;
+      created_at: string;
+    };
+    Insert: {
+      id?: string;
+      sos_event_id: string;
+      actor_id: string;
+      action: string;
+      note?: string;
+      is_seed?: boolean;
+    };
+    Update: {
+      note?: string;
+    };
+    Relationships: [];
+  };
 };
