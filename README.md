@@ -81,26 +81,26 @@ CampusFlow is a production-style full-stack campus complaint and facility operat
 ---
 
 ## Development Demo Accounts
-**Default password for all seeded accounts:** `CampusFlow@2026!`
+All seeded development accounts below are live in Supabase after running `npm run seed`:
 
-| Role | Email | Name | Department |
-|---|---|---|---|
-| **Admin** | `admin@campusflow.edu` | Dr. Arvind Kulkarni | Estate & Facilities Maintenance |
-| **Faculty** | `faculty.cse@campusflow.edu` | Prof. Meera Nair | Computer Science & Engineering |
-| **Faculty** | `faculty.ece@campusflow.edu` | Prof. Rajeshwar Rao | Electronics & Communication |
-| **Warden** | `warden.hostelA@campusflow.edu` | Mr. Prakash Joshi | Hostel Block A (Boys) |
-| **Security** | `security.gate@campusflow.edu` | Inspector Vikram Singh | Housekeeping & Campus Security |
-| **Staff** | `staff.maint@campusflow.edu` | Suresh Verma | Estate & Facilities Maintenance |
-| **Staff** | `staff.it@campusflow.edu` | Kavita Deshmukh | IT & Campus Network |
-| **Staff** | `staff.hk@campusflow.edu` | Ramesh Yadav | Housekeeping & Campus Security |
-| **Student** | `student1@campusflow.edu` | Aarav Sharma (`23CSE001`) | Computer Science & Engineering |
-| **Student** | `student2@campusflow.edu` | Diya Patel (`23CSE014`) | Computer Science & Engineering |
-| **Student** | `student3@campusflow.edu` | Rohan Iyer (`23ECE022`) | Electronics & Communication |
-| **Student** | `student4@campusflow.edu` | Ananya Krishnan (`24CSE045`) | Computer Science & Engineering |
-| **Student** | `student5@campusflow.edu` | Kabir Menon (`24ECE067`) | Electronics & Communication |
-| **Student** | `student6@campusflow.edu` | Neha Deshpande (`24CSE078`) | Computer Science & Engineering |
-| **Student** | `student7@campusflow.edu` | Siddharth Kulkarni (`25ECE019`) | Electronics & Communication |
-| **Student** | `student8@campusflow.edu` | Ishita Banerjee (`25CSE033`) | Computer Science & Engineering |
+| Role | Email | Password | Name | Department / Unit |
+|---|---|---|---|---|
+| **Admin** | `admin@campusflow.edu` | `CampusFlow@2026!` | Dr. Arvind Kulkarni | Estate & Facilities Maintenance |
+| **Faculty** | `faculty.cse@campusflow.edu` | `CampusFlow@2026!` | Prof. Meera Nair | Computer Science & Engineering |
+| **Faculty** | `faculty.ece@campusflow.edu` | `CampusFlow@2026!` | Prof. Rajeshwar Rao | Electronics & Communication |
+| **Warden** | `warden.hostelA@campusflow.edu` | `CampusFlow@2026!` | Mr. Prakash Joshi | Hostel Block A (Boys) |
+| **Security** | `security.gate@campusflow.edu` | `CampusFlow@2026!` | Inspector Vikram Singh | Housekeeping & Campus Security |
+| **Staff** | `staff.maint@campusflow.edu` | `CampusFlow@2026!` | Suresh Verma | Estate & Facilities Maintenance |
+| **Staff** | `staff.it@campusflow.edu` | `CampusFlow@2026!` | Kavita Deshmukh | IT & Campus Network |
+| **Staff** | `staff.hk@campusflow.edu` | `CampusFlow@2026!` | Ramesh Yadav | Housekeeping & Campus Security |
+| **Student** | `student1@campusflow.edu` | `CampusFlow@2026!` | Aarav Sharma (`23CSE001`) | Computer Science & Engineering |
+| **Student** | `student2@campusflow.edu` | `CampusFlow@2026!` | Diya Patel (`23CSE014`) | Computer Science & Engineering |
+| **Student** | `student3@campusflow.edu` | `CampusFlow@2026!` | Rohan Iyer (`23ECE022`) | Electronics & Communication |
+| **Student** | `student4@campusflow.edu` | `CampusFlow@2026!` | Ananya Krishnan (`24CSE045`) | Computer Science & Engineering |
+| **Student** | `student5@campusflow.edu` | `CampusFlow@2026!` | Kabir Menon (`24ECE067`) | Electronics & Communication |
+| **Student** | `student6@campusflow.edu` | `CampusFlow@2026!` | Neha Deshpande (`24CSE078`) | Computer Science & Engineering |
+| **Student** | `student7@campusflow.edu` | `CampusFlow@2026!` | Siddharth Kulkarni (`25ECE019`) | Electronics & Communication |
+| **Student** | `student8@campusflow.edu` | `CampusFlow@2026!` | Ishita Banerjee (`25CSE033`) | Computer Science & Engineering |
 
 ---
 
