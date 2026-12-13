@@ -55,7 +55,15 @@ export async function updateSessionAndGuard(request: NextRequest) {
     pathname.startsWith("/bookings") ||
     pathname.startsWith("/gate-pass") ||
     pathname.startsWith("/visitors") ||
-    pathname.startsWith("/sos");
+    pathname.startsWith("/sos") ||
+    pathname.startsWith("/lost-found") ||
+    pathname.startsWith("/marketplace") ||
+    pathname.startsWith("/carpool") ||
+    pathname.startsWith("/polls") ||
+    pathname.startsWith("/resources") ||
+    pathname.startsWith("/opportunities") ||
+    pathname.startsWith("/assistant") ||
+    pathname.startsWith("/pulse");
 
   if (!user) {
     if (matchedRoleRoute || isProtectedStatusPage) {

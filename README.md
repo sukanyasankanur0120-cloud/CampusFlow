@@ -41,7 +41,7 @@ CampusFlow is a production-style full-stack campus complaint and facility operat
    - `APP_SECRET` — Server-only random 32+ character secret used to HMAC-sign Digital Campus ID tokens (`/id` & `/api/id/verify`)
    - `NEXT_PUBLIC_APP_URL` — `http://localhost:3000` (or production URL)
 4. **Apply SQL migrations in Supabase**
-   Open your Supabase Dashboard → **SQL Editor**, paste the entire contents of [`supabase/all_migrations.sql`](supabase/all_migrations.sql) (migrations `0001`–`0009`), and click **Run**.
+   Open your Supabase Dashboard → **SQL Editor**, paste the entire contents of [`supabase/all_migrations.sql`](supabase/all_migrations.sql) (migrations `0001`–`0022`), and click **Run**.
 5. **Seed development data** (`is_seed = true`)
    ```bash
    npm run seed

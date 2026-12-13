@@ -260,6 +260,13 @@ erDiagram
 13. `supabase/migrations/0013_permissions_gate_pass.sql` — Module D: `request_types`, `request_chains`, `requests`, `request_steps`, `gate_logs`, `notify_gate_pass_overstays()` (`pg_cron`).
 14. `supabase/migrations/0014_visitor_management.sql` — Module E: `visitors` (with admin blacklist), `visitor_passes`, `visitor_logs`.
 15. `supabase/migrations/0015_emergency_sos.sql` — Module F: `sos_events`, `sos_response_logs`, `trg_sos_purge_live_track` privacy trigger, strict responder-only RLS, Realtime publication.
+16. `supabase/migrations/0016_lost_and_found.sql` — Module G: `lost_found_items` (with private `verification_secret`), `lost_found_matches`, `lost_found_claims`, 60-day auto-archive (`pg_cron`).
+17. `supabase/migrations/0017_campus_marketplace.sql` — Module H: `marketplace_listings`, `marketplace_interests` (contact privacy gate), `marketplace_messages`, `marketplace_reports`.
+18. `supabase/migrations/0018_carpool.sql` — Module I: `carpool_trips`, `carpool_requests`, atomic `accept_carpool_request()` & `cancel_carpool_request()` seat RPCs, hourly auto-expire (`pg_cron`).
+19. `supabase/migrations/0019_polls_suggestions.sql` — Module J: `polls`, `poll_options`, `poll_participation` (voter uniqueness), `poll_ballots` (unlinked anonymous choices — NO `user_id`), `cast_anonymous_vote()` RPC, `anonymous_suggestions`, `suggestion_upvotes`.
+20. `supabase/migrations/0020_study_resources.sql` — Module K: `study_resources` (faculty approval + AI summary/tags), `study_resource_bookmarks`, `study_resource_ratings`.
+21. `supabase/migrations/0021_opportunities.sql` — Module L: `opportunities`, `opportunity_bookmarks`, 3-day & 1-day deadline reminders (`pg_cron`).
+22. `supabase/migrations/0022_assistant_knowledge_base.sql` — Part 3: `kb_documents`, `kb_chunks` with generated PostgreSQL `tsvector` GIN index (`idx_kb_chunks_fts`) for zero-external-vector-DB RAG.
 6. `supabase/migrations/0006_storage_buckets_and_policies.sql`
 7. `supabase/migrations/0007_realtime_and_workflow_enhancements.sql` (Supabase Realtime publications for `notifications`, `complaints`, `assignments`, `comments`, `announcements`; reporter cancel & department-faculty verification RLS update; announcement fanout trigger)
 8. `supabase/migrations/0008_analytics_pg_trgm.sql` (`pg_trgm` extension + GIN trigram indexes on `complaints.title`/`description`, composite analytics indexes, `v_recurring_problems` SQL view, `find_similar_open_complaints()` RPC)

@@ -70,3 +70,10 @@ All 16 tables (`departments`, `complaint_categories`, `profiles`, `locations`, `
   - **Live-Track Purge on Resolution**: Database trigger `trg_sos_purge_live_track` automatically sets `live_lat = NULL` and `live_lng = NULL` upon transition to `resolved`, `cancelled`, or `false_alarm`, retaining only the initial trigger point and audit response log.
   - **Abuse Protection**: Server-side rate limit (max 2 triggers / 15 min) + 2-second hold confirmation + 5-second accidental cancel window + admin-only `false_alarm` marking logged to `audit_logs`.
   - **Map-Free Coordinates**: Coordinates are displayed as building label + copyable `lat, lng` + `geo:` URI with zero third-party Maps API calls.
+
+### Prompt 3 Community & RAG Assistant Security Controls (`0016`–`0022`)
+- **Lost & Found Finder Secret Isolation (`0016`)**: `verification_secret` is stripped from server query projections for everyone except the item's finder and admins, ensuring claimants must genuinely prove ownership.
+- **Marketplace & Carpool Contact Privacy (`0017`, `0018`)**: Seller and driver phone numbers are strictly `null` in server queries until the seller/driver explicitly accepts the buyer/rider's request (`status = 'accepted'`). Prohibited items are rejected server-side.
+- **Cryptographically Separated Anonymous Voting (`0019`)**: `poll_participation(poll_id, user_id)` enforces one-vote-per-user via Primary Key while `poll_ballots(poll_id, option_id)` intentionally has **no `user_id` column**, making ballot de-anonymization structurally impossible.
+- **Prompt-Injection-Resistant Postgres FTS RAG (`0022`)**: CampusFlow Assistant retrieves chunks via Postgres `to_tsvector('english', content)` + whitelisted user-scoped queries (never AI-generated SQL), wraps both questions and retrieved circulars in `<untrusted_question>` / `<campus_documents>` XML delimiters, and deterministically refuses (`ASSISTANT_REFUSAL`) when no relevant source exists.
+- **Permission-Aware Global Search (`/api/search`)**: Queries complaints strictly through the caller's RLS-enforced Supabase session client so students can never discover other students' tickets via search.

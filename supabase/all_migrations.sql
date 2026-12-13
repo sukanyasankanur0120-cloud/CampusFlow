@@ -1,6 +1,6 @@
 -- ============================================================================
 -- CampusFlow — Combined SQL Migrations Bundle
--- Generated from supabase/migrations/ (15 files)
+-- Generated from supabase/migrations/ (22 files)
 -- Safe to run in Supabase Dashboard -> SQL Editor (idempotent)
 -- Note: Not wrapped in a single BEGIN/COMMIT so ALTER TYPE ADD VALUE statements
 -- commit cleanly before subsequent statements reference new enum values.
@@ -3876,5 +3876,787 @@ BEGIN
   END IF;
 END $$;
 -- <<< END 0015_emergency_sos.sql
+
+-- >>> BEGIN 0016_lost_and_found.sql
+-- ============================================================================
+-- Migration 0016: Module G — Lost & Found with AI Matching
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.lost_found_items (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  item_type             text NOT NULL CHECK (item_type IN ('lost', 'found')),
+  category              text NOT NULL DEFAULT 'other',
+  title                 text NOT NULL,
+  description           text NOT NULL,
+  building              text NOT NULL,
+  location_detail       text NOT NULL DEFAULT '',
+  item_date             date NOT NULL DEFAULT CURRENT_DATE,
+  photo_urls            text[] NOT NULL DEFAULT '{}',
+  verification_question text,
+  verification_secret   text, -- Only visible to finder & admin (masked in public queries)
+  status                text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'matched', 'claimed', 'returned', 'archived')),
+  reporter_id           uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  is_seed               boolean NOT NULL DEFAULT false,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.lost_found_matches (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  lost_item_id  uuid NOT NULL REFERENCES public.lost_found_items(id) ON DELETE CASCADE,
+  found_item_id uuid NOT NULL REFERENCES public.lost_found_items(id) ON DELETE CASCADE,
+  score         smallint NOT NULL CHECK (score BETWEEN 0 AND 100),
+  reason        text NOT NULL DEFAULT '',
+  ai_generated  boolean NOT NULL DEFAULT false,
+  status        text NOT NULL DEFAULT 'suggested' CHECK (status IN ('suggested', 'dismissed', 'confirmed')),
+  is_seed       boolean NOT NULL DEFAULT false,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (lost_item_id, found_item_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.lost_found_claims (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  item_id             uuid NOT NULL REFERENCES public.lost_found_items(id) ON DELETE CASCADE,
+  claimant_id         uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  verification_answer text NOT NULL,
+  status              text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  reviewed_by         uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  review_note         text,
+  is_seed             boolean NOT NULL DEFAULT false,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_lf_items_type_status ON public.lost_found_items(item_type, status, item_date DESC);
+CREATE INDEX IF NOT EXISTS idx_lf_items_reporter ON public.lost_found_items(reporter_id);
+CREATE INDEX IF NOT EXISTS idx_lf_items_title_trgm ON public.lost_found_items USING gin (title gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_lf_matches_lost ON public.lost_found_matches(lost_item_id);
+CREATE INDEX IF NOT EXISTS idx_lf_matches_found ON public.lost_found_matches(found_item_id);
+CREATE INDEX IF NOT EXISTS idx_lf_claims_item ON public.lost_found_claims(item_id);
+
+DROP TRIGGER IF EXISTS trg_lf_items_updated_at ON public.lost_found_items;
+CREATE TRIGGER trg_lf_items_updated_at BEFORE UPDATE ON public.lost_found_items
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_lf_claims_updated_at ON public.lost_found_claims;
+CREATE TRIGGER trg_lf_claims_updated_at BEFORE UPDATE ON public.lost_found_claims
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- Auto-archive stale open items after 60 days (pg_cron)
+CREATE OR REPLACE FUNCTION public.archive_stale_lost_found_items()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_count integer;
+BEGIN
+  UPDATE public.lost_found_items
+  SET status = 'archived', updated_at = now()
+  WHERE status = 'open' AND created_at < now() - interval '60 days';
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
+    PERFORM cron.schedule('campusflow-lf-archive-daily', '0 2 * * *', $cron$SELECT public.archive_stale_lost_found_items();$cron$);
+  END IF;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+ALTER TABLE public.lost_found_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lost_found_matches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lost_found_claims ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS lf_items_select_auth ON public.lost_found_items;
+CREATE POLICY lf_items_select_auth ON public.lost_found_items FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS lf_items_insert_self ON public.lost_found_items;
+CREATE POLICY lf_items_insert_self ON public.lost_found_items FOR INSERT TO authenticated WITH CHECK (reporter_id = auth.uid());
+
+DROP POLICY IF EXISTS lf_items_update_owner_or_admin ON public.lost_found_items;
+CREATE POLICY lf_items_update_owner_or_admin ON public.lost_found_items
+  FOR UPDATE TO authenticated USING (reporter_id = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS lf_matches_select_auth ON public.lost_found_matches;
+CREATE POLICY lf_matches_select_auth ON public.lost_found_matches FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS lf_claims_select_scoped ON public.lost_found_claims;
+CREATE POLICY lf_claims_select_scoped ON public.lost_found_claims
+  FOR SELECT TO authenticated
+  USING (
+    claimant_id = auth.uid()
+    OR public.is_admin()
+    OR EXISTS (SELECT 1 FROM public.lost_found_items i WHERE i.id = lost_found_claims.item_id AND i.reporter_id = auth.uid())
+  );
+-- <<< END 0016_lost_and_found.sql
+
+-- >>> BEGIN 0017_campus_marketplace.sql
+-- ============================================================================
+-- Migration 0017: Module H — Campus Marketplace (Privacy-Preserving Contact)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.marketplace_listings (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  seller_id    uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  listing_type text NOT NULL CHECK (listing_type IN ('sell', 'lend', 'free')),
+  category     text NOT NULL CHECK (category IN ('books', 'lab_coats', 'calculators', 'electronics', 'other')),
+  title        text NOT NULL,
+  description  text NOT NULL DEFAULT '',
+  price_inr    integer NOT NULL DEFAULT 0 CHECK (price_inr >= 0),
+  condition    text NOT NULL DEFAULT 'good' CHECK (condition IN ('new', 'like_new', 'good', 'fair')),
+  tags         text[] NOT NULL DEFAULT '{}',
+  photo_urls   text[] NOT NULL DEFAULT '{}',
+  status       text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'reserved', 'sold', 'hidden')),
+  is_seed      boolean NOT NULL DEFAULT false,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  updated_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.marketplace_interests (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  listing_id uuid NOT NULL REFERENCES public.marketplace_listings(id) ON DELETE CASCADE,
+  buyer_id   uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  message    text NOT NULL DEFAULT '',
+  status     text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined')),
+  is_seed    boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (listing_id, buyer_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.marketplace_messages (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  interest_id uuid NOT NULL REFERENCES public.marketplace_interests(id) ON DELETE CASCADE,
+  sender_id   uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  body        text NOT NULL,
+  is_seed     boolean NOT NULL DEFAULT false,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.marketplace_reports (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  listing_id  uuid NOT NULL REFERENCES public.marketplace_listings(id) ON DELETE CASCADE,
+  reporter_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  reason      text NOT NULL,
+  status      text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'dismissed', 'actioned')),
+  reviewed_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  is_seed     boolean NOT NULL DEFAULT false,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_mp_listings_status_cat ON public.marketplace_listings(status, category, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mp_listings_seller ON public.marketplace_listings(seller_id);
+CREATE INDEX IF NOT EXISTS idx_mp_interests_listing ON public.marketplace_interests(listing_id);
+CREATE INDEX IF NOT EXISTS idx_mp_interests_buyer ON public.marketplace_interests(buyer_id);
+CREATE INDEX IF NOT EXISTS idx_mp_messages_interest ON public.marketplace_messages(interest_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_mp_reports_status ON public.marketplace_reports(status, created_at DESC);
+
+DROP TRIGGER IF EXISTS trg_mp_listings_updated_at ON public.marketplace_listings;
+CREATE TRIGGER trg_mp_listings_updated_at BEFORE UPDATE ON public.marketplace_listings
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_mp_interests_updated_at ON public.marketplace_interests;
+CREATE TRIGGER trg_mp_interests_updated_at BEFORE UPDATE ON public.marketplace_interests
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+ALTER TABLE public.marketplace_listings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.marketplace_interests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.marketplace_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.marketplace_reports ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS mp_listings_select_auth ON public.marketplace_listings;
+CREATE POLICY mp_listings_select_auth ON public.marketplace_listings
+  FOR SELECT TO authenticated USING (status <> 'hidden' OR seller_id = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS mp_listings_insert_self ON public.marketplace_listings;
+CREATE POLICY mp_listings_insert_self ON public.marketplace_listings
+  FOR INSERT TO authenticated WITH CHECK (seller_id = auth.uid());
+
+DROP POLICY IF EXISTS mp_listings_update_owner_or_admin ON public.marketplace_listings;
+CREATE POLICY mp_listings_update_owner_or_admin ON public.marketplace_listings
+  FOR UPDATE TO authenticated USING (seller_id = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS mp_interests_select_scoped ON public.marketplace_interests;
+CREATE POLICY mp_interests_select_scoped ON public.marketplace_interests
+  FOR SELECT TO authenticated
+  USING (
+    buyer_id = auth.uid()
+    OR public.is_admin()
+    OR EXISTS (SELECT 1 FROM public.marketplace_listings l WHERE l.id = marketplace_interests.listing_id AND l.seller_id = auth.uid())
+  );
+
+DROP POLICY IF EXISTS mp_messages_select_scoped ON public.marketplace_messages;
+CREATE POLICY mp_messages_select_scoped ON public.marketplace_messages
+  FOR SELECT TO authenticated
+  USING (
+    sender_id = auth.uid()
+    OR public.is_admin()
+    OR EXISTS (
+      SELECT 1 FROM public.marketplace_interests mi
+      JOIN public.marketplace_listings l ON l.id = mi.listing_id
+      WHERE mi.id = marketplace_messages.interest_id AND (mi.buyer_id = auth.uid() OR l.seller_id = auth.uid())
+    )
+  );
+
+DROP POLICY IF EXISTS mp_reports_select_admin ON public.marketplace_reports;
+CREATE POLICY mp_reports_select_admin ON public.marketplace_reports
+  FOR SELECT TO authenticated USING (public.is_admin() OR reporter_id = auth.uid());
+-- <<< END 0017_campus_marketplace.sql
+
+-- >>> BEGIN 0018_carpool.sql
+-- ============================================================================
+-- Migration 0018: Module I — Ride & Carpool Board (Atomic Seat Decrement)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.carpool_trips (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  driver_id       uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  origin          text NOT NULL,
+  destination     text NOT NULL,
+  departure_at    timestamptz NOT NULL,
+  total_seats     smallint NOT NULL CHECK (total_seats BETWEEN 1 AND 8),
+  seats_available smallint NOT NULL CHECK (seats_available >= 0 AND seats_available <= total_seats),
+  cost_share_note text NOT NULL DEFAULT 'Split fuel equally',
+  women_only      boolean NOT NULL DEFAULT false,
+  vehicle_type    text NOT NULL DEFAULT 'car' CHECK (vehicle_type IN ('car', 'bike', 'auto_share', 'cab_share')),
+  is_recurring    boolean NOT NULL DEFAULT false,
+  recurrence_note text,
+  status          text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'full', 'completed', 'expired', 'cancelled')),
+  is_seed         boolean NOT NULL DEFAULT false,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.carpool_requests (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  trip_id         uuid NOT NULL REFERENCES public.carpool_trips(id) ON DELETE CASCADE,
+  rider_id        uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  seats_requested smallint NOT NULL DEFAULT 1 CHECK (seats_requested BETWEEN 1 AND 4),
+  note            text NOT NULL DEFAULT '',
+  status          text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled')),
+  is_seed         boolean NOT NULL DEFAULT false,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (trip_id, rider_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_carpool_trips_status_dep ON public.carpool_trips(status, departure_at);
+CREATE INDEX IF NOT EXISTS idx_carpool_trips_driver ON public.carpool_trips(driver_id);
+CREATE INDEX IF NOT EXISTS idx_carpool_requests_trip ON public.carpool_requests(trip_id);
+CREATE INDEX IF NOT EXISTS idx_carpool_requests_rider ON public.carpool_requests(rider_id);
+
+DROP TRIGGER IF EXISTS trg_carpool_trips_updated_at ON public.carpool_trips;
+CREATE TRIGGER trg_carpool_trips_updated_at BEFORE UPDATE ON public.carpool_trips
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_carpool_requests_updated_at ON public.carpool_requests;
+CREATE TRIGGER trg_carpool_requests_updated_at BEFORE UPDATE ON public.carpool_requests
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- Atomic seat decrement when driver accepts a rider
+CREATE OR REPLACE FUNCTION public.accept_carpool_request(p_request_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_req public.carpool_requests%ROWTYPE;
+  v_trip public.carpool_trips%ROWTYPE;
+BEGIN
+  SELECT * INTO v_req FROM public.carpool_requests WHERE id = p_request_id FOR UPDATE;
+  IF NOT FOUND OR v_req.status <> 'pending' THEN
+    RAISE EXCEPTION 'Request is no longer pending';
+  END IF;
+
+  SELECT * INTO v_trip FROM public.carpool_trips WHERE id = v_req.trip_id FOR UPDATE;
+  IF NOT FOUND OR v_trip.status <> 'open' THEN
+    RAISE EXCEPTION 'Trip is not open';
+  END IF;
+  IF v_trip.seats_available < v_req.seats_requested THEN
+    RAISE EXCEPTION 'Not enough seats remaining';
+  END IF;
+
+  UPDATE public.carpool_trips
+  SET
+    seats_available = seats_available - v_req.seats_requested,
+    status = CASE WHEN seats_available - v_req.seats_requested = 0 THEN 'full' ELSE 'open' END,
+    updated_at = now()
+  WHERE id = v_trip.id;
+
+  UPDATE public.carpool_requests
+  SET status = 'accepted', updated_at = now()
+  WHERE id = v_req.id;
+
+  RETURN true;
+END;
+$$;
+
+-- Atomic seat restoration when an accepted rider cancels
+CREATE OR REPLACE FUNCTION public.cancel_carpool_request(p_request_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_req public.carpool_requests%ROWTYPE;
+BEGIN
+  SELECT * INTO v_req FROM public.carpool_requests WHERE id = p_request_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Request not found';
+  END IF;
+
+  IF v_req.status = 'accepted' THEN
+    UPDATE public.carpool_trips
+    SET
+      seats_available = LEAST(total_seats, seats_available + v_req.seats_requested),
+      status = CASE WHEN status = 'full' THEN 'open' ELSE status END,
+      updated_at = now()
+    WHERE id = v_req.trip_id;
+  END IF;
+
+  UPDATE public.carpool_requests SET status = 'cancelled', updated_at = now() WHERE id = v_req.id;
+  RETURN true;
+END;
+$$;
+
+-- Auto-expire past trips (pg_cron)
+CREATE OR REPLACE FUNCTION public.expire_past_carpool_trips()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE v_cnt integer;
+BEGIN
+  UPDATE public.carpool_trips
+  SET status = 'expired', updated_at = now()
+  WHERE status IN ('open', 'full') AND departure_at < now() - interval '2 hours';
+  GET DIAGNOSTICS v_cnt = ROW_COUNT;
+  RETURN v_cnt;
+END;
+$$;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
+    PERFORM cron.schedule('campusflow-carpool-expire-hourly', '15 * * * *', $cron$SELECT public.expire_past_carpool_trips();$cron$);
+  END IF;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+ALTER TABLE public.carpool_trips ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.carpool_requests ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS carpool_trips_select_auth ON public.carpool_trips;
+CREATE POLICY carpool_trips_select_auth ON public.carpool_trips FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS carpool_trips_insert_self ON public.carpool_trips;
+CREATE POLICY carpool_trips_insert_self ON public.carpool_trips FOR INSERT TO authenticated WITH CHECK (driver_id = auth.uid());
+
+DROP POLICY IF EXISTS carpool_trips_update_owner_or_admin ON public.carpool_trips;
+CREATE POLICY carpool_trips_update_owner_or_admin ON public.carpool_trips
+  FOR UPDATE TO authenticated USING (driver_id = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS carpool_requests_select_scoped ON public.carpool_requests;
+CREATE POLICY carpool_requests_select_scoped ON public.carpool_requests
+  FOR SELECT TO authenticated
+  USING (
+    rider_id = auth.uid()
+    OR public.is_admin()
+    OR EXISTS (SELECT 1 FROM public.carpool_trips t WHERE t.id = carpool_requests.trip_id AND t.driver_id = auth.uid())
+  );
+-- <<< END 0018_carpool.sql
+
+-- >>> BEGIN 0019_polls_suggestions.sql
+-- ============================================================================
+-- Migration 0019: Module J — Polls (Anonymous Ballots) & Suggestion Box
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.polls (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title           text NOT NULL,
+  description     text NOT NULL DEFAULT '',
+  allow_multiple  boolean NOT NULL DEFAULT false,
+  target_role     public.user_role,
+  target_dept_id  uuid REFERENCES public.departments(id) ON DELETE SET NULL,
+  target_hostel   text,
+  opens_at        timestamptz NOT NULL DEFAULT now(),
+  closes_at       timestamptz NOT NULL,
+  created_by      uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  is_seed         boolean NOT NULL DEFAULT false,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  CHECK (closes_at > opens_at)
+);
+
+CREATE TABLE IF NOT EXISTS public.poll_options (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  poll_id    uuid NOT NULL REFERENCES public.polls(id) ON DELETE CASCADE,
+  label      text NOT NULL,
+  sort_order smallint NOT NULL DEFAULT 0,
+  is_seed    boolean NOT NULL DEFAULT false
+);
+
+-- Voter participation stored SEPARATELY from ballot choices so votes are strictly anonymous!
+CREATE TABLE IF NOT EXISTS public.poll_participation (
+  poll_id  uuid NOT NULL REFERENCES public.polls(id) ON DELETE CASCADE,
+  user_id  uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  voted_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (poll_id, user_id)
+);
+
+-- Anonymous ballots table intentionally has NO user_id column!
+CREATE TABLE IF NOT EXISTS public.poll_ballots (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  poll_id    uuid NOT NULL REFERENCES public.polls(id) ON DELETE CASCADE,
+  option_id  uuid NOT NULL REFERENCES public.poll_options(id) ON DELETE CASCADE,
+  cast_at    timestamptz NOT NULL DEFAULT now(),
+  is_seed    boolean NOT NULL DEFAULT false
+);
+
+-- Atomic anonymous vote RPC: enforces 1 vote per user via poll_participation PK,
+-- then inserts unlinked rows into poll_ballots.
+CREATE OR REPLACE FUNCTION public.cast_anonymous_vote(
+  p_poll_id uuid,
+  p_user_id uuid,
+  p_option_ids uuid[]
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_poll public.polls%ROWTYPE;
+  v_opt uuid;
+BEGIN
+  SELECT * INTO v_poll FROM public.polls WHERE id = p_poll_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Poll not found'; END IF;
+  IF now() < v_poll.opens_at OR now() > v_poll.closes_at THEN
+    RAISE EXCEPTION 'Poll is not currently open';
+  END IF;
+  IF array_length(p_option_ids, 1) IS NULL OR array_length(p_option_ids, 1) = 0 THEN
+    RAISE EXCEPTION 'Select at least one option';
+  END IF;
+  IF NOT v_poll.allow_multiple AND array_length(p_option_ids, 1) > 1 THEN
+    RAISE EXCEPTION 'This poll allows only a single choice';
+  END IF;
+
+  -- Unique PK (poll_id, user_id) atomically rejects duplicate voting
+  INSERT INTO public.poll_participation (poll_id, user_id)
+  VALUES (p_poll_id, p_user_id);
+
+  FOREACH v_opt IN ARRAY p_option_ids LOOP
+    IF NOT EXISTS (SELECT 1 FROM public.poll_options WHERE id = v_opt AND poll_id = p_poll_id) THEN
+      RAISE EXCEPTION 'Invalid poll option';
+    END IF;
+    INSERT INTO public.poll_ballots (poll_id, option_id, is_seed)
+    VALUES (p_poll_id, v_opt, false);
+  END LOOP;
+
+  RETURN true;
+END;
+$$;
+
+-- Anonymous Suggestion Box (no author_id stored publicly)
+CREATE TABLE IF NOT EXISTS public.anonymous_suggestions (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  target_group      text NOT NULL CHECK (target_group IN ('admin', 'mess', 'department', 'hostel')),
+  title             text NOT NULL,
+  body              text NOT NULL,
+  status            text NOT NULL DEFAULT 'received' CHECK (status IN ('received', 'under_consideration', 'implemented', 'declined')),
+  official_response text,
+  responded_by      uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  upvote_count      integer NOT NULL DEFAULT 0,
+  is_seed           boolean NOT NULL DEFAULT false,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.suggestion_upvotes (
+  suggestion_id uuid NOT NULL REFERENCES public.anonymous_suggestions(id) ON DELETE CASCADE,
+  user_id       uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (suggestion_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_polls_closes ON public.polls(closes_at DESC);
+CREATE INDEX IF NOT EXISTS idx_poll_options_poll ON public.poll_options(poll_id);
+CREATE INDEX IF NOT EXISTS idx_poll_ballots_poll ON public.poll_ballots(poll_id, option_id);
+CREATE INDEX IF NOT EXISTS idx_suggestions_status ON public.anonymous_suggestions(status, upvote_count DESC);
+
+ALTER TABLE public.polls ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.poll_options ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.poll_participation ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.poll_ballots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anonymous_suggestions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.suggestion_upvotes ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS polls_select_auth ON public.polls;
+CREATE POLICY polls_select_auth ON public.polls FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS poll_options_select_auth ON public.poll_options;
+CREATE POLICY poll_options_select_auth ON public.poll_options FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS poll_participation_select_self ON public.poll_participation;
+CREATE POLICY poll_participation_select_self ON public.poll_participation
+  FOR SELECT TO authenticated USING (user_id = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS poll_ballots_select_auth ON public.poll_ballots;
+CREATE POLICY poll_ballots_select_auth ON public.poll_ballots FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS suggestions_select_auth ON public.anonymous_suggestions;
+CREATE POLICY suggestions_select_auth ON public.anonymous_suggestions FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS suggestion_upvotes_select_self ON public.suggestion_upvotes;
+CREATE POLICY suggestion_upvotes_select_self ON public.suggestion_upvotes
+  FOR SELECT TO authenticated USING (user_id = auth.uid() OR public.is_admin());
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_publication_tables
+      WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'poll_ballots'
+    ) THEN
+      ALTER PUBLICATION supabase_realtime ADD TABLE public.poll_ballots;
+    END IF;
+  END IF;
+END $$;
+-- <<< END 0019_polls_suggestions.sql
+
+-- >>> BEGIN 0020_study_resources.sql
+-- ============================================================================
+-- Migration 0020: Module K — Study Resources Hub (Faculty Approval + AI Tags)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.study_resources (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  uploader_id     uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  department_id   uuid REFERENCES public.departments(id) ON DELETE SET NULL,
+  title           text NOT NULL,
+  subject         text NOT NULL,
+  semester        text NOT NULL DEFAULT 'Sem 4',
+  resource_type   text NOT NULL CHECK (resource_type IN ('notes', 'pyq', 'lab_manual', 'slides')),
+  description     text NOT NULL DEFAULT '',
+  file_url        text NOT NULL,
+  mime_type       text NOT NULL DEFAULT 'application/pdf',
+  file_size_bytes integer NOT NULL DEFAULT 0 CHECK (file_size_bytes >= 0 AND file_size_bytes <= 15728640),
+  ai_summary      text,
+  ai_tags         text[] NOT NULL DEFAULT '{}',
+  ai_generated    boolean NOT NULL DEFAULT false,
+  approval_status text NOT NULL DEFAULT 'pending' CHECK (approval_status IN ('pending', 'approved', 'rejected')),
+  approved_by     uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  download_count  integer NOT NULL DEFAULT 0,
+  is_seed         boolean NOT NULL DEFAULT false,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.study_resource_bookmarks (
+  resource_id uuid NOT NULL REFERENCES public.study_resources(id) ON DELETE CASCADE,
+  user_id     uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (resource_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.study_resource_ratings (
+  resource_id uuid NOT NULL REFERENCES public.study_resources(id) ON DELETE CASCADE,
+  user_id     uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  rating      smallint NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (resource_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_study_resources_status_subj ON public.study_resources(approval_status, subject, semester);
+CREATE INDEX IF NOT EXISTS idx_study_resources_uploader ON public.study_resources(uploader_id);
+
+DROP TRIGGER IF EXISTS trg_study_resources_updated_at ON public.study_resources;
+CREATE TRIGGER trg_study_resources_updated_at BEFORE UPDATE ON public.study_resources
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+ALTER TABLE public.study_resources ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.study_resource_bookmarks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.study_resource_ratings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS study_resources_select_scoped ON public.study_resources;
+CREATE POLICY study_resources_select_scoped ON public.study_resources
+  FOR SELECT TO authenticated
+  USING (
+    approval_status = 'approved'
+    OR uploader_id = auth.uid()
+    OR public.current_user_role() IN ('faculty', 'admin')
+  );
+
+DROP POLICY IF EXISTS study_resource_bookmarks_self ON public.study_resource_bookmarks;
+CREATE POLICY study_resource_bookmarks_self ON public.study_resource_bookmarks
+  FOR ALL TO authenticated USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+
+DROP POLICY IF EXISTS study_resource_ratings_select ON public.study_resource_ratings;
+CREATE POLICY study_resource_ratings_select ON public.study_resource_ratings
+  FOR SELECT TO authenticated USING (true);
+-- <<< END 0020_study_resources.sql
+
+-- >>> BEGIN 0021_opportunities.sql
+-- ============================================================================
+-- Migration 0021: Module L — Opportunities Board (3d/1d Deadline Reminders)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.opportunities (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  posted_by        uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  opportunity_type text NOT NULL CHECK (opportunity_type IN ('internship', 'hackathon', 'scholarship', 'competition')),
+  title            text NOT NULL,
+  organization     text NOT NULL DEFAULT '',
+  description      text NOT NULL DEFAULT '',
+  eligibility_text text NOT NULL DEFAULT 'Open to all branches',
+  apply_url        text NOT NULL DEFAULT '',
+  tags             text[] NOT NULL DEFAULT '{}',
+  deadline_at      timestamptz NOT NULL,
+  is_active        boolean NOT NULL DEFAULT true,
+  is_seed          boolean NOT NULL DEFAULT false,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.opportunity_bookmarks (
+  opportunity_id uuid NOT NULL REFERENCES public.opportunities(id) ON DELETE CASCADE,
+  user_id        uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  interested     boolean NOT NULL DEFAULT false,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (opportunity_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_opportunities_deadline ON public.opportunities(is_active, deadline_at);
+CREATE INDEX IF NOT EXISTS idx_opportunity_bookmarks_user ON public.opportunity_bookmarks(user_id);
+
+DROP TRIGGER IF EXISTS trg_opportunities_updated_at ON public.opportunities;
+CREATE TRIGGER trg_opportunities_updated_at BEFORE UPDATE ON public.opportunities
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- pg_cron reminders 3 days and 1 day before deadline for bookmarked students
+CREATE OR REPLACE FUNCTION public.notify_opportunity_deadlines()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_rec RECORD;
+  v_sent integer := 0;
+BEGIN
+  FOR v_rec IN
+    SELECT b.user_id, o.title, o.deadline_at,
+           CASE
+             WHEN o.deadline_at BETWEEN now() AND now() + interval '24 hours' THEN '1 day'
+             ELSE '3 days'
+           END AS horizon
+    FROM public.opportunity_bookmarks b
+    JOIN public.opportunities o ON o.id = b.opportunity_id
+    WHERE o.is_active = true
+      AND o.deadline_at > now()
+      AND (
+        o.deadline_at BETWEEN now() + interval '23 hours' AND now() + interval '25 hours'
+        OR o.deadline_at BETWEEN now() + interval '71 hours' AND now() + interval '73 hours'
+      )
+  LOOP
+    INSERT INTO public.notifications (user_id, type, title, message, link)
+    VALUES (
+      v_rec.user_id,
+      'announcement',
+      'Deadline in ' || v_rec.horizon || ': ' || v_rec.title,
+      'Your bookmarked opportunity closes on ' || to_char(v_rec.deadline_at, 'YYYY-MM-DD HH24:MI'),
+      '/opportunities'
+    );
+    v_sent := v_sent + 1;
+  END LOOP;
+  RETURN v_sent;
+END;
+$$;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron') THEN
+    PERFORM cron.schedule('campusflow-opp-deadlines-hourly', '30 * * * *', $cron$SELECT public.notify_opportunity_deadlines();$cron$);
+  END IF;
+EXCEPTION WHEN OTHERS THEN NULL;
+END $$;
+
+ALTER TABLE public.opportunities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.opportunity_bookmarks ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS opportunities_select_auth ON public.opportunities;
+CREATE POLICY opportunities_select_auth ON public.opportunities
+  FOR SELECT TO authenticated USING (is_active = true OR posted_by = auth.uid() OR public.is_admin());
+
+DROP POLICY IF EXISTS opportunity_bookmarks_scoped ON public.opportunity_bookmarks;
+CREATE POLICY opportunity_bookmarks_scoped ON public.opportunity_bookmarks
+  FOR SELECT TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR public.is_admin()
+    OR EXISTS (SELECT 1 FROM public.opportunities o WHERE o.id = opportunity_bookmarks.opportunity_id AND o.posted_by = auth.uid())
+  );
+-- <<< END 0021_opportunities.sql
+
+-- >>> BEGIN 0022_assistant_knowledge_base.sql
+-- ============================================================================
+-- Migration 0022: Part 3 — CampusFlow Assistant Knowledge Base (Postgres FTS)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.kb_documents (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title       text NOT NULL,
+  category    text NOT NULL DEFAULT 'circular' CHECK (category IN ('circular', 'rules', 'faq', 'notice', 'academic')),
+  uploaded_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  is_active   boolean NOT NULL DEFAULT true,
+  is_seed     boolean NOT NULL DEFAULT false,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.kb_chunks (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  document_id uuid NOT NULL REFERENCES public.kb_documents(id) ON DELETE CASCADE,
+  chunk_index integer NOT NULL DEFAULT 0,
+  content     text NOT NULL,
+  fts         tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED,
+  is_seed     boolean NOT NULL DEFAULT false,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_kb_chunks_doc ON public.kb_chunks(document_id);
+CREATE INDEX IF NOT EXISTS idx_kb_chunks_fts ON public.kb_chunks USING gin (fts);
+CREATE INDEX IF NOT EXISTS idx_kb_chunks_trgm ON public.kb_chunks USING gin (content gin_trgm_ops);
+
+DROP TRIGGER IF EXISTS trg_kb_documents_updated_at ON public.kb_documents;
+CREATE TRIGGER trg_kb_documents_updated_at BEFORE UPDATE ON public.kb_documents
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+ALTER TABLE public.kb_documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.kb_chunks ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS kb_documents_select_auth ON public.kb_documents;
+CREATE POLICY kb_documents_select_auth ON public.kb_documents
+  FOR SELECT TO authenticated USING (is_active = true OR public.is_admin());
+
+DROP POLICY IF EXISTS kb_documents_manage_admin ON public.kb_documents;
+CREATE POLICY kb_documents_manage_admin ON public.kb_documents
+  FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS kb_chunks_select_auth ON public.kb_chunks;
+CREATE POLICY kb_chunks_select_auth ON public.kb_chunks FOR SELECT TO authenticated USING (true);
+
+DROP POLICY IF EXISTS kb_chunks_manage_admin ON public.kb_chunks;
+CREATE POLICY kb_chunks_manage_admin ON public.kb_chunks
+  FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+-- <<< END 0022_assistant_knowledge_base.sql
 
 -- End of CampusFlow migrations bundle

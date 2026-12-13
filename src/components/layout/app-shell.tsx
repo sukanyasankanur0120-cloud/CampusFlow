@@ -6,9 +6,12 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
   Bell,
+  BookOpen,
+  Briefcase,
   Building2,
   CalendarCheck,
   CalendarDays,
+  Car,
   ClipboardList,
   DoorOpen,
   FileCheck2,
@@ -25,10 +28,12 @@ import {
   Search,
   Shield,
   ShieldCheck,
+  ShoppingBag,
   Siren,
   User,
   UserCheck,
   Users,
+  Vote,
   Wrench,
   X,
   type LucideIcon,
@@ -81,6 +86,12 @@ const ICON_MAP: Partial<Record<ModuleIconName, LucideIcon>> = {
   FileCheck2,
   UserCheck,
   Siren,
+  Search,
+  ShoppingBag,
+  Car,
+  Vote,
+  BookOpen,
+  Briefcase,
 };
 
 interface AppShellProps {
